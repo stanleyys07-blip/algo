@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { prisma } from "@/lib/db";
 import { getPortfolioSnapshot } from "@/lib/finance/load";
+import { TICKER_PROFILE } from "@/lib/market/reference";
 import { ASSET_CLASSES } from "@/lib/types";
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
@@ -200,14 +201,34 @@ function mapRow(row: Record<string, string>) {
     status: get("status")?.toLowerCase(),
     assetClass: get("assetClass")?.toUpperCase(),
     sector: get("sector"),
-    geography: get("geography"),
-    fees: n(get("fees")),
+    geography: ((g) => (g === "MY" || g === "HK" || g === "SG" || g === "CN" ? "Asia Pacific" : g === "US" ? "US" : g))(get("geography")),
+    fees: lower["platform fees"] !== undefined ? n(lower["total"]) : n(get("fees")),
   };
+}
+
+/** Offset (minutes) of an IANA zone at a given instant, e.g. America/New_York → -300 / -240. */
+function zoneOffset(zone: string, at: Date) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      .formatToParts(at)
+      .map((p) => [p.type, p.value]),
+  );
+  const asUtc = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second);
+  return (asUtc - at.getTime()) / 60000;
 }
 
 function parseDate(s?: string) {
   if (!s) return new Date();
-  let cleaned = s.replace(/\s(ET|EST|EDT)$/i, "").trim();
+  const zone = /\s(ET|EST|EDT)$/i.test(s) ? "America/New_York" : /\s(MYT)$/i.test(s) ? "Asia/Kuala_Lumpur" : /\s(HKT)$/i.test(s) ? "Asia/Hong_Kong" : null;
+  const d = parseLocal(s.replace(/\s(ET|EST|EDT|MYT|HKT|SGT)$/i, "").trim());
+  if (!zone) return d;
+  // parseLocal read the wall-clock time as if it were UTC; shift by the zone's offset.
+  const wall = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds());
+  return new Date(wall - zoneOffset(zone, new Date(wall)) * 60000);
+}
+
+function parseLocal(input: string) {
+  let cleaned = input;
   // Broker "Fill Time" often omits the year ("Nov 25 10:00:44"): assume the most recent such date.
   if (!/\b\d{4}\b/.test(cleaned)) {
     const now = new Date();
@@ -228,6 +249,7 @@ export async function importCsv(kind: "holdings" | "trades", csv: string, mode: 
     let count = 0;
     let skipped = 0;
     let duplicates = 0;
+    const touched = new Set<string>();
 
     if (kind === "holdings") {
       if (mode === "replace") await prisma.holding.deleteMany();
@@ -236,17 +258,39 @@ export async function importCsv(kind: "holdings" | "trades", csv: string, mode: 
           skipped++;
           continue;
         }
-        const assetClass = (ASSET_CLASSES as readonly string[]).includes(r.assetClass ?? "") ? r.assetClass! : r.ticker.endsWith("-USD") ? "CRYPTO" : "EQUITY";
-        const data = {
-          name: r.name || r.ticker,
-          assetClass,
-          sector: r.sector || (assetClass === "CRYPTO" ? "Digital Assets" : "Diversified"),
-          geography: r.geography || "US",
-          currency: r.currency && r.currency.length === 3 ? r.currency : "USD",
-          quantity: r.quantity,
-          avgCost: r.avgCost ?? r.price ?? 0,
-        };
-        await prisma.holding.upsert({ where: { ticker: r.ticker }, update: data, create: { ticker: r.ticker, ...data } });
+        const prof = TICKER_PROFILE[r.ticker];
+        const explicitClass = (ASSET_CLASSES as readonly string[]).includes(r.assetClass ?? "") ? r.assetClass! : undefined;
+        const assetClass = explicitClass ?? prof?.assetClass ?? (r.ticker.endsWith("-USD") ? "CRYPTO" : "EQUITY");
+        const currency = r.currency && r.currency.length === 3 ? r.currency : "USD";
+        const existing = await prisma.holding.findUnique({ where: { ticker: r.ticker } });
+        if (existing) {
+          // Broker exports rarely carry classification: only overwrite what the file actually provides.
+          await prisma.holding.update({
+            where: { id: existing.id },
+            data: {
+              quantity: r.quantity,
+              avgCost: r.avgCost ?? r.price ?? existing.avgCost,
+              currency,
+              ...(r.name ? { name: r.name } : {}),
+              ...(explicitClass ? { assetClass: explicitClass } : {}),
+              ...(r.sector ? { sector: r.sector } : {}),
+              ...(r.geography ? { geography: r.geography } : {}),
+            },
+          });
+        } else {
+          await prisma.holding.create({
+            data: {
+              ticker: r.ticker,
+              name: r.name || prof?.name || r.ticker,
+              assetClass,
+              sector: r.sector || prof?.sector || (assetClass === "CRYPTO" ? "Digital Assets" : "Diversified"),
+              geography: r.geography || prof?.geography || "US",
+              currency,
+              quantity: r.quantity,
+              avgCost: r.avgCost ?? r.price ?? 0,
+            },
+          });
+        }
         count++;
       }
     } else {
@@ -281,13 +325,15 @@ export async function importCsv(kind: "holdings" | "trades", csv: string, mode: 
             currency: r.currency && r.currency.length === 3 ? r.currency : "USD",
             tradedAt,
             holdingId: h?.id ?? null,
-            realizedPnl: side === "SELL" && h ? Math.abs(r.quantity) * (r.price - h.avgCost) : null,
+            realizedPnl: null, // recomputed below by replaying the ledger
             note: "Imported from CSV",
           },
         });
+        touched.add(r.ticker);
         count++;
       }
     }
+    if (kind === "trades" && touched.size) await recomputeRealized([...touched]);
     refresh();
     return {
       ok: true,
@@ -295,5 +341,36 @@ export async function importCsv(kind: "holdings" | "trades", csv: string, mode: 
     };
   } catch (e) {
     return fail(e);
+  }
+}
+
+/**
+ * Replays each ticker's fills in time order with average-cost accounting and
+ * stores realised P&L on every sell. Sells of lots bought before the ledger
+ * starts get null (unknown cost basis).
+ */
+async function recomputeRealized(tickers: string[]) {
+  for (const ticker of tickers) {
+    const trades = await prisma.trade.findMany({ where: { ticker }, orderBy: { tradedAt: "asc" } });
+    let qty = 0;
+    let cost = 0;
+    for (const t of trades) {
+      if (t.side === "BUY") {
+        qty += t.quantity;
+        cost += t.quantity * t.price;
+        continue;
+      }
+      if (qty <= 1e-9) {
+        if (t.realizedPnl !== null) await prisma.trade.update({ where: { id: t.id }, data: { realizedPnl: null } });
+        continue;
+      }
+      const sold = Math.min(t.quantity, qty);
+      const avg = cost / qty;
+      const realized = sold * (t.price - avg);
+      cost -= avg * sold;
+      qty -= sold;
+      if (qty < 1e-9) (qty = 0), (cost = 0);
+      await prisma.trade.update({ where: { id: t.id }, data: { realizedPnl: Math.round(realized * 100) / 100 } });
+    }
   }
 }

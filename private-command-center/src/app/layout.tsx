@@ -8,10 +8,13 @@ import { ToastProvider } from "@/components/shell/toast";
 import { TopBar } from "@/components/shell/TopBar";
 import { getSettings } from "@/lib/db";
 
-export const metadata: Metadata = {
-  title: "Command Center · Private Office",
-  description: "Portfolio advisory, grade tracking and Master's applications — one private console.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const s = await getSettings();
+  return {
+    title: `Command Center · ${s.ownerName}`,
+    description: "Portfolio advisory, grade tracking and Master's applications — one private console.",
+  };
+}
 
 export const dynamic = "force-dynamic";
 

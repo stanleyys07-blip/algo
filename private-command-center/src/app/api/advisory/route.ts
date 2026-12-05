@@ -63,7 +63,7 @@ export async function POST() {
           messages: [
             {
               role: "user",
-              content: `Portfolio data (JSON):\n\n${JSON.stringify(context)}\n\nWrite the committee memo now.`,
+              content: `Client: ${bundle.settings.ownerName}. Address the memo to them by name.\n\nPortfolio data (JSON):\n\n${JSON.stringify(context)}\n\nWrite the committee memo now.`,
             },
           ],
         });

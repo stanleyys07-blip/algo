@@ -132,10 +132,15 @@ export function buildAccountPerformance(input: {
     // Apply every fill up to and including today.
     while (ti < trades.length && trades[ti].tradedAt.slice(0, 10) <= k) {
       const tr = trades[ti++];
-      const signed = tr.side === "BUY" ? tr.quantity : -tr.quantity;
-      qty.set(tr.ticker, (qty.get(tr.ticker) ?? 0) + signed);
-      const cash = tr.quantity * tr.price * fx(tr.currency);
-      flow += tr.side === "BUY" ? cash + (tr.fees ?? 0) : -(cash - (tr.fees ?? 0));
+      const held = qty.get(tr.ticker) ?? 0;
+      // A sell of shares bought before the ledger starts can't be valued — clamp to what we know.
+      const q = tr.side === "BUY" ? tr.quantity : Math.min(tr.quantity, Math.max(0, held));
+      if (q <= 1e-12) continue;
+      const scale = q / tr.quantity;
+      qty.set(tr.ticker, held + (tr.side === "BUY" ? q : -q));
+      const cash = q * tr.price * fx(tr.currency);
+      const fee = (tr.fees ?? 0) * scale * fx(tr.currency);
+      flow += tr.side === "BUY" ? cash + fee : -(cash - fee);
     }
 
     let value = 0;

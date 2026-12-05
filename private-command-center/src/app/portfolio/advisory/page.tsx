@@ -15,7 +15,7 @@ const SEV_TONE: Record<Severity, "crimson" | "amber" | "sky" | "mist" | "gold"> 
 const ACTION_TONE: Record<ActionKind, "gold" | "sky" | "emerald" | "amber"> = { REBALANCE: "gold", HEDGE: "sky", WATCHLIST: "emerald", TAX: "amber" };
 
 export default async function AdvisoryPage() {
-  const [{ snapshot, memo, risk }, latest, history] = await Promise.all([
+  const [{ snapshot, memo, risk, settings }, latest, history] = await Promise.all([
     getAdvisoryBundle(),
     prisma.advisoryMemo.findFirst({ where: { source: "CLAUDE" }, orderBy: { createdAt: "desc" } }),
     prisma.advisoryMemo.count(),
@@ -48,7 +48,7 @@ export default async function AdvisoryPage() {
               <h2 className="display mt-3 max-w-3xl text-3xl leading-tight">{memo.headline}</h2>
             </div>
             <div className="num text-right text-xs text-fog">
-              <div>To: Principal</div>
+              <div>To: {settings.ownerName}</div>
               <div>From: Investment Committee</div>
               <div>Re: {money(snapshot.totals.nav, ccy)} portfolio</div>
             </div>

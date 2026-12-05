@@ -10,7 +10,7 @@ import { money, pct, signClass } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export default async function PortfolioPage() {
-  const { snapshot: s, risk: r, stats } = await getAdvisoryBundle();
+  const { snapshot: s, risk: r, stats, settings } = await getAdvisoryBundle();
   const t = s.totals;
   const ccy = s.baseCurrency;
   const sec = s.secondaryCurrency;
@@ -19,8 +19,12 @@ export default async function PortfolioPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Portfolio · Holdings"
-        title="Holdings & Performance"
+        eyebrow="Portfolio · Holdings & Performance"
+        title={
+          <>
+            {settings.ownerName}&apos;s <span className="italic text-gold">Portfolio</span>
+          </>
+        }
         subtitle={
           <>
             {s.positions.filter((p) => p.assetClass !== "CASH").length} positions · base currency {ccy}

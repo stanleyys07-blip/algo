@@ -30,7 +30,7 @@ export function Sidebar({ ownerName }: { ownerName: string }) {
         </div>
         <div className="leading-tight">
           <div className="display text-[19px]">Command Center</div>
-          <div className="text-[10px] uppercase tracking-[0.22em] text-fog">Private Office</div>
+          <div className="max-w-[150px] truncate text-[10px] uppercase tracking-[0.22em] text-fog">{ownerName}&apos;s Office</div>
         </div>
       </div>
       <div className="gold-rule mx-5 opacity-60" />

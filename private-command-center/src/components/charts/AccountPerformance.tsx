@@ -111,7 +111,7 @@ export function AccountPerformance({
         <div title="Time-weighted return: excludes the effect of deposits and withdrawals">
           <div className="eyebrow">Return · time-weighted</div>
           <div className={cn("num mt-1.5 text-2xl", signClass(stats.twr))}>{pct(stats.twr, { sign: true })}</div>
-          <div className="num text-xs text-fog">simple {pct(stats.simple, { sign: true })}</div>
+          <div className="num text-xs text-fog" title="P/L divided by opening value plus peak new money — differs from broker 'simple yield' methods">{pct(stats.simple, { sign: true })} on peak capital</div>
         </div>
         <div>
           <div className="eyebrow">{benchmarkLabel}</div>
