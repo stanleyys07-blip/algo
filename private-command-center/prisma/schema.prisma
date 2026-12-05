@@ -1,0 +1,156 @@
+// Private Command Center — local SQLite data model.
+// SQLite has no native enums, so categorical fields are strings validated by zod
+// (see src/lib/schemas.ts) and typed via the unions in src/lib/types.ts.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// Singleton row (id = 1) holding personal preferences.
+model Settings {
+  id               Int      @id @default(1)
+  ownerName        String   @default("Principal")
+  baseCurrency     String   @default("USD")
+  secondaryCurrency String  @default("MYR") // shown alongside base, e.g. MYR
+  benchmark        String   @default("SPY") // SPY = S&P 500, VT = FTSE All-World proxy, QQQ = Nasdaq-100
+  riskFreeRate     Float    @default(0.0425)
+  targetMark       Float    @default(70) // overall target (%); UK Honours First = 70
+  currentSession   String   @default("2026/27")
+  /// JSON map of session -> weight in final degree classification, e.g. {"2025/26":0.4,"2026/27":0.6}
+  yearWeights      String   @default("{\"2026/27\":1}")
+  degreeTitle      String   @default("BSc Economics")
+  institution      String   @default("University")
+  updatedAt        DateTime @updatedAt
+}
+
+// ───────────────────────────── Portfolio ─────────────────────────────
+
+model Holding {
+  id          String   @id @default(cuid())
+  ticker      String   @unique
+  name        String
+  assetClass  String // EQUITY | ETF | FUND | BOND | CRYPTO | CASH | COMMODITY
+  sector      String // GICS-style sector or "Diversified" / "Cash"
+  geography   String // US | UK | Europe | Japan | EM | Global | ...
+  currency    String // trading currency, e.g. USD, GBP, EUR
+  quantity    Float
+  avgCost     Float // per unit, in trading currency
+  manualPrice Float? // manual price override (trading currency)
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  trades      Trade[]
+}
+
+model Trade {
+  id          String   @id @default(cuid())
+  holdingId   String?
+  holding     Holding? @relation(fields: [holdingId], references: [id], onDelete: SetNull)
+  ticker      String
+  side        String // BUY | SELL
+  quantity    Float
+  price       Float
+  fees        Float    @default(0)
+  currency    String
+  realizedPnl Float? // in trading currency, SELL only
+  tradedAt    DateTime @default(now())
+  note        String?
+}
+
+/// Cached quotes + 1y daily history from the market provider chain.
+model QuoteCache {
+  symbol    String   @id // provider symbol, e.g. AAPL, VWRL.L, BTC-USD, GBPUSD=X
+  price     Float
+  prevClose Float
+  currency  String
+  source    String // yahoo | mock
+  history   String // JSON [[epochMs, close], ...]
+  fetchedAt DateTime @default(now())
+}
+
+model AdvisoryMemo {
+  id        String   @id @default(cuid())
+  source    String // CLAUDE | RULES
+  headline  String
+  content   String // markdown
+  createdAt DateTime @default(now())
+}
+
+// ───────────────────────────── Academics ─────────────────────────────
+
+model Module {
+  id          String       @id @default(cuid())
+  code        String
+  title       String
+  session     String // academic session, e.g. "2026/27"
+  term        String // e.g. "Autumn", "Spring", "Full Year"
+  credits     Int
+  targetMark  Float?
+  createdAt   DateTime     @default(now())
+  assessments Assessment[]
+}
+
+model Assessment {
+  id       String    @id @default(cuid())
+  moduleId String
+  module   Module    @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  title    String
+  type     String // QUIZ | MIDTERM | EXAM | COURSEWORK | DISSERTATION | PRESENTATION
+  weight   Float // % of module mark (assessments in a module sum to 100)
+  mark     Float? // achieved %, null = pending
+  dueDate  DateTime? // start of the window, used for countdowns
+  dueLabel String? // free text, e.g. "Exam period 14–29 Jan 2027", "Reading week"
+  sortOrder Int     @default(0)
+}
+
+// ─────────────────────────── Applications ────────────────────────────
+
+model Application {
+  id                  String          @id @default(cuid())
+  university          String
+  program             String
+  country             String
+  city                String?
+  intake              String // e.g. "Sep 2027"
+  stage               String // RESEARCHING | DRAFTING_SOP | REFEREES_PENDING | SUBMITTED | INTERVIEW | OFFER
+  priority            String          @default("TARGET") // REACH | TARGET | SAFETY
+  deadline            DateTime
+  scholarshipDeadline DateTime?
+  scholarshipName     String?
+  scholarshipStatus   String          @default("NONE") // NONE | ELIGIBLE | APPLIED | AWARDED | DECLINED
+  tuition             Float?
+  tuitionCurrency     String          @default("GBP")
+  portalUrl           String?
+  notes               String?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+  checklist           ChecklistItem[]
+}
+
+model ChecklistItem {
+  id            String      @id @default(cuid())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  category      String // DOCUMENT | TEST | REFEREE | SCHOLARSHIP | OTHER
+  label         String
+  detail        String? // e.g. "SOP v3", "Prof. Hart — chased 2 Dec"
+  status        String      @default("TODO") // TODO | IN_PROGRESS | DONE
+  dueDate       DateTime?
+  sortOrder     Int         @default(0)
+}
+
+// ─────────────────────────── Daily focus ─────────────────────────────
+
+model FocusTask {
+  id        String   @id @default(cuid())
+  title     String
+  pillar    String // PORTFOLIO | ACADEMICS | APPLICATIONS | PERSONAL
+  done      Boolean  @default(false)
+  forDate   DateTime
+  createdAt DateTime @default(now())
+}
