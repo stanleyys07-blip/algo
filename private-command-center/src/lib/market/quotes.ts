@@ -1,4 +1,4 @@
-// Market data provider chain:  Yahoo Finance (delayed)  →  SQLite cache  →  deterministic mock.
+// Market data provider chain:  Yahoo Finance (delayed, 2y daily history)  →  SQLite cache  →  deterministic mock.
 // A holding's manualPrice always wins over all of these (applied in portfolio.ts).
 import "server-only";
 
@@ -12,7 +12,7 @@ export interface Quote {
   prevClose: number;
   currency: string;
   source: "yahoo" | "mock" | "cache" | "manual" | "cash";
-  /** [epochMs, close][] — ~1y of daily closes, ascending. */
+  /** [epochMs, close][] — ~2y of daily closes, ascending. */
   history: [number, number][];
   fetchedAt: Date;
 }
@@ -43,7 +43,7 @@ interface YahooChart {
 }
 
 async function fetchYahoo(symbol: string): Promise<Omit<Quote, "fetchedAt"> | null> {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1y&interval=1d&includePrePost=false`;
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=2y&interval=1d&includePrePost=false`;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 6000);
   try {
@@ -100,7 +100,7 @@ export function mockQuote(symbol: string, fallbackAnchor?: number, currency = "U
 
   // History: walk backwards from the anchor.
   const rand = rng(hashString(symbol));
-  const n = 252;
+  const n = 504; // ~2y of business days
   const drift = (ref?.expReturn ?? 0.07) / 252;
   const closes: number[] = new Array(n);
   closes[n - 1] = anchor * (1 + todayRet);

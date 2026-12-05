@@ -161,8 +161,8 @@ const ALIASES: Record<string, string[]> = {
   ticker: ["ticker", "symbol", "code", "instrument", "stock code"],
   name: ["name", "description", "security", "stock name", "company"],
   side: ["side", "action", "direction", "buy/sell", "type"],
-  quantity: ["quantity", "qty", "fill qty", "filled qty", "shares", "units", "no. of shares", "position"],
-  price: ["price", "fill price", "avg price", "average price", "execution price", "price / share", "t. price"],
+  quantity: ["quantity", "qty", "fill qty", "filled qty", "shares", "units", "no. of shares", "position", "order qty"],
+  price: ["price", "fill price", "avg price", "average price", "execution price", "price / share", "t. price", "current price"],
   avgCost: ["avg cost", "average cost", "avgcost", "cost basis", "cost price", "average cost price", "diluted cost"],
   currency: ["currency", "ccy", "currency (price / share)"],
   date: ["date", "time", "fill time", "trade date", "datetime", "date/time", "order time"],
@@ -179,13 +179,21 @@ function mapRow(row: Record<string, string>) {
     for (const a of ALIASES[key]) if (lower[a] !== undefined && lower[a] !== "") return lower[a];
     return undefined;
   };
-  const n = (s?: string) => (s === undefined ? undefined : Number(s.replace(/[,$£€\s]/g, "").replace(/@.*$/, "")));
+  const n = (s?: string) => {
+    if (s === undefined || /^-+$/.test(s)) return undefined;
+    const v = Number(s.replace(/[,$£€+\s]/g, "").replace(/@.*$/, ""));
+    return Number.isFinite(v) ? v : undefined;
+  };
+  // moomoo / Futu order history: "Filled@Avg Price" = "0.3824@265.12"
+  const filledAt = lower["filled@avg price"] ?? lower["filled@avg. price"];
+  const fm = filledAt?.match(/^([\d.,]+)\s*@\s*([\d.,]+)/);
+  const filled = fm ? { qty: Number(fm[1].replace(/,/g, "")), price: Number(fm[2].replace(/,/g, "")) } : null;
   return {
     ticker: get("ticker")?.toUpperCase(),
     name: get("name"),
     side: get("side")?.toUpperCase(),
-    quantity: n(get("quantity")),
-    price: n(get("price")),
+    quantity: filled ? filled.qty : n(get("quantity")),
+    price: filled ? filled.price : n(get("price")),
     avgCost: n(get("avgCost")),
     currency: get("currency")?.toUpperCase(),
     date: get("date"),
@@ -199,7 +207,15 @@ function mapRow(row: Record<string, string>) {
 
 function parseDate(s?: string) {
   if (!s) return new Date();
-  const cleaned = s.replace(/\s(ET|EST|EDT)$/i, "");
+  let cleaned = s.replace(/\s(ET|EST|EDT)$/i, "").trim();
+  // Broker "Fill Time" often omits the year ("Nov 25 10:00:44"): assume the most recent such date.
+  if (!/\b\d{4}\b/.test(cleaned)) {
+    const now = new Date();
+    const withYear = (y: number) => new Date(cleaned.replace(/^([A-Za-z]{3,9}\s+\d{1,2})/, `$1 ${y}`));
+    const d0 = withYear(now.getFullYear());
+    if (!Number.isNaN(d0.getTime())) return d0.getTime() > now.getTime() + 86_400_000 ? withYear(now.getFullYear() - 1) : d0;
+    cleaned = `${cleaned} ${now.getFullYear()}`;
+  }
   const d = new Date(cleaned);
   return Number.isNaN(d.getTime()) ? new Date() : d;
 }
@@ -211,6 +227,7 @@ export async function importCsv(kind: "holdings" | "trades", csv: string, mode: 
     const rows = parsed.data.map(mapRow);
     let count = 0;
     let skipped = 0;
+    let duplicates = 0;
 
     if (kind === "holdings") {
       if (mode === "replace") await prisma.holding.deleteMany();
@@ -241,6 +258,18 @@ export async function importCsv(kind: "holdings" | "trades", csv: string, mode: 
           skipped++;
           continue;
         }
+        const tradedAt = parseDate(r.date);
+        const qtyAbs = Math.abs(r.quantity);
+        // Skip fills already in the ledger (same ticker/side/day, qty and price within rounding).
+        const dayStart = new Date(tradedAt);
+        dayStart.setHours(0, 0, 0, 0);
+        const dupes = await prisma.trade.findMany({
+          where: { ticker: r.ticker, side, tradedAt: { gte: new Date(dayStart.getTime() - 86_400_000), lt: new Date(dayStart.getTime() + 2 * 86_400_000) } },
+        });
+        if (dupes.some((d) => Math.abs(d.quantity - qtyAbs) < 1e-4 && Math.abs(d.price - r.price!) / r.price! < 0.002)) {
+          duplicates++;
+          continue;
+        }
         const h = await prisma.holding.findUnique({ where: { ticker: r.ticker } });
         await prisma.trade.create({
           data: {
@@ -250,7 +279,7 @@ export async function importCsv(kind: "holdings" | "trades", csv: string, mode: 
             price: r.price,
             fees: r.fees ?? 0,
             currency: r.currency && r.currency.length === 3 ? r.currency : "USD",
-            tradedAt: parseDate(r.date),
+            tradedAt,
             holdingId: h?.id ?? null,
             realizedPnl: side === "SELL" && h ? Math.abs(r.quantity) * (r.price - h.avgCost) : null,
             note: "Imported from CSV",
@@ -260,7 +289,10 @@ export async function importCsv(kind: "holdings" | "trades", csv: string, mode: 
       }
     }
     refresh();
-    return { ok: true, message: `Imported ${count} ${kind}${skipped ? ` · skipped ${skipped} row(s)` : ""}` };
+    return {
+      ok: true,
+      message: `Imported ${count} ${kind}${duplicates ? ` · ${duplicates} already in ledger` : ""}${skipped ? ` · skipped ${skipped} unfilled/invalid row(s)` : ""}`,
+    };
   } catch (e) {
     return fail(e);
   }

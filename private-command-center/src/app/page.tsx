@@ -1,7 +1,8 @@
 import { AlertTriangle, ArrowUpRight, BookOpenCheck, CalendarClock, GraduationCap, Landmark, Target, Wallet } from "lucide-react";
 import Link from "next/link";
 
-import { Donut, PerformanceChart, Sparkline } from "@/components/charts/charts";
+import { AccountPerformance } from "@/components/charts/AccountPerformance";
+import { Donut, Sparkline } from "@/components/charts/charts";
 import { FocusList } from "@/components/overview/FocusList";
 import { Countdown } from "@/components/ui/client";
 import { Badge, Card, CardHeader, Progress, Stat } from "@/components/ui/primitives";
@@ -134,18 +135,21 @@ export default async function OverviewPage() {
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <Card className="animate-fade-up xl:col-span-2">
           <CardHeader
-            eyebrow="Performance · 1y backtest of current holdings"
-            title={`Portfolio vs ${snapshot.benchmark.label}`}
-            right={
-              <div className="flex items-center gap-2">
-                {snapshot.benchmark.source === "mock" && <Badge tone="amber">Simulated prices</Badge>}
-                <Link href="/portfolio" className="btn-quiet h-7 text-xs">Holdings <ArrowUpRight className="h-3 w-3" /></Link>
-              </div>
-            }
+            eyebrow="Performance"
+            title={`Your account vs ${snapshot.benchmark.label}`}
+            right={<Link href="/portfolio" className="btn-quiet h-7 text-xs">Details <ArrowUpRight className="h-3 w-3" /></Link>}
+            className="pb-4"
           />
-          <div className="pt-4">
-            <PerformanceChart data={snapshot.series} benchmarkLabel={snapshot.benchmark.label} height={250} />
-          </div>
+          <AccountPerformance
+            account={snapshot.account}
+            backtest={snapshot.series}
+            benchmarkLabel={snapshot.benchmark.label}
+            simulated={snapshot.benchmark.source === "mock"}
+            base={ccy}
+            home={sec}
+            homeFx={snapshot.fx[sec] ?? null}
+            compact
+          />
           <div className="grid grid-cols-2 gap-4 border-t border-hairline px-5 py-4 md:grid-cols-4">
             <Stat size="sm" label="Unrealised" value={money(t.unrealized, ccy, { sign: true })} tone={t.unrealized >= 0 ? "pos" : "neg"} sub={pct(t.unrealizedPct, { sign: true })} />
             <Stat size="sm" label="Realised" value={money(t.realized, ccy, { sign: true })} tone={t.realized >= 0 ? "pos" : "neg"} />

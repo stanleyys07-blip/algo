@@ -1,6 +1,6 @@
 import { Activity, Layers, PieChart, ShieldAlert } from "lucide-react";
 
-import { PerformanceChart } from "@/components/charts/charts";
+import { AccountPerformance } from "@/components/charts/AccountPerformance";
 import { AllocationTabs } from "@/components/portfolio/AllocationTabs";
 import { HoldingsTable } from "@/components/portfolio/HoldingsTable";
 import { RefreshButton } from "@/components/portfolio/RefreshButton";
@@ -46,34 +46,41 @@ export default async function PortfolioPage() {
         </div>
       </Card>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
         <Card className="animate-fade-up xl:col-span-2">
-          <CardHeader
-            eyebrow="Benchmark comparison"
-            icon={Activity}
-            title={`Current holdings vs ${s.benchmark.label}`}
-            right={s.benchmark.source === "mock" ? <Badge tone="amber">Simulated prices</Badge> : <Badge tone="emerald" dot>Live history</Badge>}
+          <CardHeader eyebrow="Performance" icon={Activity} title={`Your account vs ${s.benchmark.label}`} className="pb-4" />
+          <AccountPerformance
+            account={s.account}
+            backtest={s.series}
+            benchmarkLabel={s.benchmark.label}
+            simulated={s.benchmark.source === "mock"}
+            base={ccy}
+            home={sec}
+            homeFx={s.fx[sec] ?? null}
           />
-          <div className="pt-4">
-            <PerformanceChart data={s.series} benchmarkLabel={s.benchmark.label} height={290} />
-          </div>
-          {stats && (
-            <div className="grid grid-cols-3 gap-4 border-t border-hairline px-5 py-4 md:grid-cols-6">
-              <Stat size="sm" label="1y return" value={pct(stats.returnP, { sign: true, decimals: 1 })} tone={stats.returnP >= 0 ? "pos" : "neg"} />
-              <Stat size="sm" label="vs bench" value={pct(stats.excess, { sign: true, decimals: 1 })} tone={stats.excess >= 0 ? "pos" : "neg"} />
-              <Stat size="sm" label="Realised vol" value={pct(stats.volP, { decimals: 1 })} />
-              <Stat size="sm" label="Sharpe" value={stats.sharpeP.toFixed(2)} sub={`bench ${stats.sharpeB.toFixed(2)}`} />
-              <Stat size="sm" label="Beta" value={stats.beta.toFixed(2)} />
-              <Stat size="sm" label="Max DD" value={pct(stats.maxDrawdown, { decimals: 1 })} tone="neg" />
+        </Card>
+        <div className="space-y-4">
+          <Card className="animate-fade-up">
+            <CardHeader eyebrow="Allocation" icon={PieChart} title="Exposure breakdown" />
+            <div className="p-5">
+              <AllocationTabs allocation={s.allocation} currency={ccy} nav={money(t.nav, ccy, { compact: true })} />
             </div>
+          </Card>
+          {stats && (
+            <Card className="animate-fade-up">
+              <CardHeader eyebrow="Current holdings · 1y backtest" title="How today's basket behaved" />
+              <div className="grid grid-cols-3 gap-4 px-5 py-4">
+                <Stat size="sm" label="1y return" value={pct(stats.returnP, { sign: true, decimals: 1 })} tone={stats.returnP >= 0 ? "pos" : "neg"} />
+                <Stat size="sm" label="vs bench" value={pct(stats.excess, { sign: true, decimals: 1 })} tone={stats.excess >= 0 ? "pos" : "neg"} />
+                <Stat size="sm" label="Realised vol" value={pct(stats.volP, { decimals: 1 })} />
+                <Stat size="sm" label="Sharpe" value={stats.sharpeP.toFixed(2)} sub={`bench ${stats.sharpeB.toFixed(2)}`} />
+                <Stat size="sm" label="Beta" value={stats.beta.toFixed(2)} />
+                <Stat size="sm" label="Max DD" value={pct(stats.maxDrawdown, { decimals: 1 })} tone="neg" />
+              </div>
+              <p className="px-5 pb-4 text-[11px] text-fog">Today&apos;s quantities held constant for a year — a risk check on what you own now, not your actual return.</p>
+            </Card>
           )}
-        </Card>
-        <Card className="animate-fade-up">
-          <CardHeader eyebrow="Allocation" icon={PieChart} title="Exposure breakdown" />
-          <div className="p-5">
-            <AllocationTabs allocation={s.allocation} currency={ccy} nav={money(t.nav, ccy, { compact: true })} />
-          </div>
-        </Card>
+        </div>
       </div>
 
       <Card className="animate-fade-up">

@@ -2,6 +2,7 @@
 // from the computed portfolio numbers — no external calls. The same findings
 // are passed to Claude as ground truth when live AI memos are enabled.
 
+import { periodStats } from "@/lib/finance/performance";
 import type { PortfolioSnapshot, SeriesStats } from "@/lib/finance/portfolio";
 import type { RiskReport } from "@/lib/finance/risk";
 import { PRESETS, runStress } from "@/lib/finance/stress";
@@ -146,6 +147,14 @@ export function buildMemo(input: {
         detail: `All assets are ${ccy}-denominated while your spending currency is ${s.secondaryCurrency}; a 5% move in ${ccy}/${s.secondaryCurrency} changes the home-currency value by ~${money((nav / fx) * 0.05, s.secondaryCurrency)} with no change in the underlying assets.`,
       });
   }
+  const ytd = periodStats(s.account.points, "YTD");
+  if (ytd)
+    f.push({
+      desk: "macro",
+      severity: "info",
+      title: `${s.benchmark.source === "mock" ? "[Simulated prices] " : ""}Actual account YTD: ${pct(ytd.twr, { sign: true, decimals: 1 })} time-weighted (${m(ytd.pnl)}) vs ${s.benchmark.label} ${pct(ytd.bench, { sign: true, decimals: 1 })}`,
+      detail: `Reconstructed from your trade ledger. Best month ${bestWorst(s.account.months, 1)}, worst ${bestWorst(s.account.months, -1)}. Compare with the backtest below: the gap between the two shows how much of the result came from trading decisions versus what you hold today.`,
+    });
   if (stats)
     f.push({
       desk: "macro",
@@ -288,6 +297,14 @@ export function buildMemo(input: {
   return { generatedAt: new Date().toISOString(), headline, summary, findings: f, actions: a, topAlert, stress, disclaimer: DISCLAIMER };
 }
 
+function bestWorst(months: { label: string; ret: number }[], dir: 1 | -1) {
+  const yr = String(new Date().getFullYear());
+  const xs = months.filter((x) => x.label.endsWith(yr));
+  if (!xs.length) return "—";
+  const pick = xs.reduce((a, b) => (dir * b.ret > dir * a.ret ? b : a));
+  return `${pick.label.split(" ")[0]} ${pct(pick.ret, { sign: true, decimals: 1 })}`;
+}
+
 function absentSectors(P: { sector: string; weight: number }[]) {
   const core = ["Health Care", "Consumer Staples", "Energy", "Industrials", "Utilities", "Materials", "Real Estate", "Financials"];
   const held = new Set(P.filter((p) => p.weight > 0.01).map((p) => p.sector));
@@ -342,7 +359,16 @@ export function memoContext(input: { snapshot: PortfolioSnapshot; risk: RiskRepo
       highCorrelationPairs: r.highCorrPairs,
       riskContribution: r.riskContribution.slice(0, 6),
     },
-    backtest1y: stats,
+    actualAccount: (() => {
+      const out: Record<string, unknown> = {};
+      for (const per of ["1M", "YTD", "ALL"] as const) {
+        const ps = periodStats(s.account.points, per);
+        if (ps) out[per] = { pnl: Math.round(ps.pnl * 100) / 100, twr: r2(ps.twr), simple: r2(ps.simple), benchmark: r2(ps.bench) };
+      }
+      out.months = s.account.months.map((x) => ({ month: x.key, pnl: Math.round(x.pnl * 100) / 100, twr: r2(x.ret) }));
+      return out;
+    })(),
+    backtest1yCurrentHoldings: stats,
     benchmark: s.benchmark.label,
     stressScenarios: memo.stress,
     recentTrades: trades.slice(0, 25),

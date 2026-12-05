@@ -2,6 +2,7 @@
 // current holdings vs benchmark. No I/O — safe on server and client.
 
 import type { AssetClass } from "@/lib/types";
+import type { AccountPerformance } from "@/lib/finance/performance";
 import { resolveRisk, type ResolvedRisk } from "@/lib/market/reference";
 import { groupSum, sum } from "@/lib/utils";
 
@@ -81,6 +82,8 @@ export interface PortfolioSnapshot {
   };
   allocation: { assetClass: Slice[]; sector: Slice[]; geography: Slice[]; currency: Slice[] };
   series: SeriesPoint[];
+  /** Actual account performance reconstructed from the trade ledger. */
+  account: AccountPerformance;
   benchmark: { symbol: string; label: string; source: string };
   fx: Record<string, number>;
   sources: Record<string, number>;
@@ -156,6 +159,7 @@ export function buildSeries(
   fxHistories: Map<string, [number, number][]>,
   benchmarkHistory: [number, number][],
 ): SeriesPoint[] {
+  benchmarkHistory = benchmarkHistory.slice(-252); // 1y window
   if (benchmarkHistory.length < 2) return [];
   const toMap = (h: [number, number][]) => new Map(h.map(([t, c]) => [dayKey(t), c]));
   const posMaps = positions.map((p) => ({ p, m: toMap(histories.get(p.ticker) ?? []), fxm: toMap(fxHistories.get(p.currency) ?? []) }));

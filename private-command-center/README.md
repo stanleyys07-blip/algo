@@ -60,7 +60,8 @@ Prices come from a chain of sources. The app tries **Yahoo Finance** first (dela
 
 ### Portfolio analytics (`src/lib/finance`)
 - **Valuation:** NAV, cost basis, unrealised P&L, day change, and realised P&L from the trade ledger. Average-cost accounting: buys re-average the cost, sells realise against the current average.
-- **Benchmark backtest:** today's quantities replayed over 1y of daily closes, compared with SPY, VT or QQQ, both rebased to 100. It shows return, realised volatility, Sharpe, beta, tracking error and max drawdown. This is *not* your time-weighted return.
+- **Actual account performance:** reconstructed from the trade ledger. Positions are rebuilt day by day from your fills and valued at each close; buys count as deposits and sells as withdrawals. Daily Modified Dietz returns are chained into a time-weighted return (TWR). It shows cumulative P/L in your base and home currency, 1W / 1M / 3M / YTD / 1Y / ALL periods, a comparison with the benchmark, and a monthly P/L calendar like your broker's. Dividends and FX on deposits aren't in the ledger, so results can differ slightly from your broker's figures.
+- **Holdings backtest:** today's quantities replayed over 1y of daily closes, compared with SPY, VT or QQQ, both rebased to 100. It shows return, realised volatility, Sharpe, beta, tracking error and max drawdown. This is *not* your time-weighted return.
 - **Ex-ante risk:** a heuristic correlation model (asset class, sector, style, region and ETF look-through), giving portfolio volatility, expected return, Sharpe, HHI, effective N, risk contribution per position, high-correlation pairs and overlap with ETF holdings.
 - **Stress tester:** a factor shock model with sliders for equity beta, tech/growth loading, sector rate sensitivities, bond duration and convexity, and FX translation. Presets include *Rates +100bps*, *Tech Drawdown −20%*, *GBP/USD +10%*, *Global Recession*, *2022-style Stagflation* and *Risk-On Rally*.
 
@@ -88,7 +89,9 @@ The **what-if simulator** lets you drag hypothetical marks onto pending assessme
 Holdings → **Import CSV** accepts a file or pasted text. Headers are matched flexibly:
 
 - **Holdings:** `Symbol, Name, Quantity, Average Cost, Currency` (plus optional `Asset Class, Sector, Geography`). Rows merge by ticker, or you can choose to replace all holdings.
-- **Trades:** `Symbol, Side, Fill Qty, Fill Price, Fill Time, Currency, Status`. These match exports from moomoo, IBKR and Trading 212. Cancelled or failed orders are skipped. Imported trades are added to the ledger and don't change your positions.
+- **Trades:** `Symbol, Side, Fill Qty, Fill Price, Fill Time, Currency, Status`. These match exports from moomoo, IBKR and Trading 212. moomoo's `Filled@Avg Price` column (`0.3824@265.12`) and fill times without a year are understood. Cancelled or failed orders are skipped, and fills already in the ledger are detected and skipped, so you can re-import overlapping history safely. Imported trades are added to the ledger and don't change your positions; import a positions export as holdings for that.
+
+**Keeping in sync with moomoo:** in moomoo desktop, use the export icon on **Positions** (import as *Holdings → Merge*) and on **Order History** (import as *Trades*).
 
 ---
 
