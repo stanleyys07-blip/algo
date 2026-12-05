@@ -27,6 +27,13 @@ import { addFocusTask } from "@/server/actions/general";
 import { recordTrade, refreshQuotes } from "@/server/actions/portfolio";
 
 type Mode = "root" | "trade" | "grade" | "focus" | "appTask";
+export interface TradePrefill {
+  ticker?: string;
+  side?: "BUY" | "SELL";
+  quantity?: number;
+  price?: number;
+  note?: string;
+}
 
 interface PaletteData {
   tickers: { ticker: string; name: string; currency: string }[];
@@ -46,16 +53,20 @@ interface Command {
 export function useCommandPalette() {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<Mode>("root");
+  const [prefill, setPrefill] = useState<TradePrefill | null>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setMode("root");
+        setPrefill(null);
         setOpen((o) => !o);
       }
     };
     const onOpen = (e: Event) => {
-      setMode(((e as CustomEvent).detail as Mode) ?? "root");
+      const d = (e as CustomEvent).detail as { mode: Mode; prefill?: TradePrefill };
+      setMode(d?.mode ?? "root");
+      setPrefill(d?.prefill ?? null);
       setOpen(true);
     };
     window.addEventListener("keydown", onKey);
@@ -65,15 +76,15 @@ export function useCommandPalette() {
       window.removeEventListener("open-palette", onOpen);
     };
   }, []);
-  return { open, setOpen, mode, setMode };
+  return { open, setOpen, mode, setMode, prefill };
 }
 
-export function openPalette(mode: Mode = "root") {
-  window.dispatchEvent(new CustomEvent("open-palette", { detail: mode }));
+export function openPalette(mode: Mode = "root", prefill?: TradePrefill) {
+  window.dispatchEvent(new CustomEvent("open-palette", { detail: { mode, prefill } }));
 }
 
 export function CommandPalette() {
-  const { open, setOpen, mode, setMode } = useCommandPalette();
+  const { open, setOpen, mode, setMode, prefill } = useCommandPalette();
   const router = useRouter();
   const toast = useToast();
   const [q, setQ] = useState("");
@@ -86,7 +97,7 @@ export function CommandPalette() {
   useEffect(() => {
     let armed = false;
     let timer: ReturnType<typeof setTimeout>;
-    const map: Record<string, string> = { o: "/", p: "/portfolio", a: "/portfolio/advisory", t: "/portfolio/trades", g: "/academics", m: "/applications", i: "/internships", s: "/settings" };
+    const map: Record<string, string> = { o: "/", p: "/portfolio", a: "/portfolio/advisory", l: "/portfolio/plan", t: "/portfolio/trades", g: "/academics", m: "/applications", i: "/internships", s: "/settings" };
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -215,7 +226,7 @@ export function CommandPalette() {
             <button className="eyebrow mb-3 text-gold/80 hover:text-gold" onClick={() => setMode("root")}>
               ← Commands
             </button>
-            {mode === "trade" && <TradeForm data={data} pending={pending} onSubmit={(v) => start(async () => finish(await recordTrade(v)))} />}
+            {mode === "trade" && <TradeForm data={data} prefill={prefill} pending={pending} onSubmit={(v) => start(async () => finish(await recordTrade(v)))} />}
             {mode === "grade" && <GradeForm data={data} pending={pending} onSubmit={(id, mark) => start(async () => finish(await setMark(id, mark)))} />}
             {mode === "focus" && <FocusForm pending={pending} onSubmit={(v) => start(async () => finish(await addFocusTask(v)))} />}
             {mode === "appTask" && <AppTaskForm data={data} pending={pending} onSubmit={(v) => start(async () => finish(await upsertChecklistItem(null, v)))} />}
@@ -231,12 +242,14 @@ function formValues(e: React.FormEvent<HTMLFormElement>) {
   return Object.fromEntries(new FormData(e.currentTarget).entries()) as Record<string, string>;
 }
 
-function TradeForm({ data, pending, onSubmit }: { data: PaletteData | null; pending: boolean; onSubmit: (v: Record<string, string>) => void }) {
-  const [ticker, setTicker] = useState("");
+function TradeForm({ data, prefill, pending, onSubmit }: { data: PaletteData | null; prefill: TradePrefill | null; pending: boolean; onSubmit: (v: Record<string, string>) => void }) {
+  const [ticker, setTicker] = useState(prefill?.ticker ?? "");
   const known = data?.tickers.find((t) => t.ticker === ticker.toUpperCase());
   return (
     <form onSubmit={(e) => onSubmit(formValues(e))} className="space-y-4">
       <h2 className="display text-2xl">Record a trade</h2>
+      {prefill && <p className="-mt-2 text-xs text-fog">Pre-filled from your monthly plan — change quantity and price to your actual fill.</p>}
+      {prefill?.note && <input type="hidden" name="note" value={prefill.note} />}
       <div className="grid grid-cols-2 gap-3">
         <div className="col-span-2 grid grid-cols-[1fr_auto] gap-3">
           <div>
@@ -249,7 +262,7 @@ function TradeForm({ data, pending, onSubmit }: { data: PaletteData | null; pend
             <div className="flex h-9 rounded-lg border border-hairline p-0.5">
               {["BUY", "SELL"].map((s) => (
                 <label key={s} className="relative flex-1">
-                  <input type="radio" name="side" value={s} defaultChecked={s === "BUY"} className="peer sr-only" />
+                  <input type="radio" name="side" value={s} defaultChecked={s === (prefill?.side ?? "BUY")} className="peer sr-only" />
                   <span className="flex h-full cursor-pointer items-center rounded-md px-3 text-xs text-fog peer-checked:bg-slate-hover peer-checked:text-gold">{s}</span>
                 </label>
               ))}
@@ -258,11 +271,11 @@ function TradeForm({ data, pending, onSubmit }: { data: PaletteData | null; pend
         </div>
         <div>
           <label className="label">Quantity</label>
-          <input name="quantity" type="number" step="any" min="0" required className="field num" placeholder="0.25" />
+          <input name="quantity" type="number" step="any" min="0" required className="field num" placeholder="0.25" defaultValue={prefill?.quantity ? +prefill.quantity.toFixed(4) : undefined} />
         </div>
         <div>
           <label className="label">Price</label>
-          <input name="price" type="number" step="any" min="0" required className="field num" placeholder="0.00" />
+          <input name="price" type="number" step="any" min="0" required className="field num" placeholder="0.00" defaultValue={prefill?.price ? +prefill.price.toFixed(2) : undefined} />
         </div>
         <div>
           <label className="label">Fees</label>

@@ -25,6 +25,10 @@ model Settings {
   yearWeights      String   @default("{\"2026/27\":1}")
   degreeTitle      String   @default("BSc Economics")
   institution      String   @default("University")
+  monthlyBudget    Float    @default(150) // new money invested per month (base currency)
+  minOrder         Float    @default(10) // smallest buy worth placing
+  /// JSON PlanConfig (groups, targets, ticker assignments). Empty = defaults.
+  planConfig       String   @default("")
   updatedAt        DateTime @updatedAt
 }
 

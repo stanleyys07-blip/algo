@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowUpRight, BookOpenCheck, CalendarClock, GraduationCap, Landmark, Target, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, CalendarCheck, BookOpenCheck, CalendarClock, GraduationCap, Landmark, Target, Wallet } from "lucide-react";
 import Link from "next/link";
 
 import { AccountPerformance } from "@/components/charts/AccountPerformance";
@@ -8,6 +8,7 @@ import { Countdown } from "@/components/ui/client";
 import { Badge, Card, CardHeader, Progress, Stat } from "@/components/ui/primitives";
 import { computeSession } from "@/lib/academics/calc";
 import { getAdvisoryBundle } from "@/lib/advisory/load";
+import { getPlan } from "@/lib/plan/load";
 import { actionQueue, nextDeadline, readiness } from "@/lib/applications/calc";
 import { prisma } from "@/lib/db";
 import { dayMonth, greeting, mark, money, pct, shortDate, signClass } from "@/lib/format";
@@ -17,8 +18,10 @@ import { cn } from "@/lib/utils";
 export default async function OverviewPage() {
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
-  const [{ settings, snapshot, risk, briefing }, modules, apps, focus] = await Promise.all([
-    getAdvisoryBundle(),
+  const bundle = await getAdvisoryBundle();
+  const { settings, snapshot, risk, briefing } = bundle;
+  const [{ plan }, modules, apps, focus] = await Promise.all([
+    getPlan(bundle),
     getModules(),
     getApplications(),
     prisma.focusTask.findMany({ where: { OR: [{ forDate: { gte: startOfDay } }, { done: false }] }, orderBy: [{ done: "asc" }, { createdAt: "asc" }] }),
@@ -139,6 +142,17 @@ export default async function OverviewPage() {
           </div>
         </Card>
       </div>
+
+      <Link href="/portfolio/plan" className="card card-hover flex flex-wrap items-center gap-x-5 gap-y-2 px-5 py-3.5 animate-fade-up">
+        <span className="flex items-center gap-2 text-sm text-gold">
+          <CalendarCheck className="h-4 w-4" /> This month&apos;s plan
+        </span>
+        <span className="min-w-0 flex-1 truncate text-sm text-mist">{plan.headline}</span>
+        <span className="num text-xs text-fog">
+          {money(plan.investedThisMonth, ccy, { decimals: 0 })} / {money(plan.budget, ccy, { decimals: 0 })} invested
+        </span>
+        <ArrowUpRight className="h-4 w-4 text-fog" />
+      </Link>
 
       {/* Main bento */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">

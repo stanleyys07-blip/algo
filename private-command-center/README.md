@@ -72,6 +72,9 @@ Prices come from a chain of sources. The app tries **Yahoo Finance** first (dela
 - The **live Claude memo** (`/api/advisory`) streams a narrative memo from Claude (`claude-opus-5-5`, adaptive thinking, server-side refusal fallback). The prompt passes the computed metrics as JSON and instructs the model to treat them as its *only* source of numbers. Memos are saved to the database.
 - Every memo carries a disclaimer. This is educational analysis of your own data, not investment advice.
 
+### Monthly Investing Plan (`src/lib/plan`)
+Holdings are sorted into groups with target shares: Core index fund 30%, Big tech 25%, AI chips 25%, Payments & other 15%, Cash 5%. All of them are editable, and you can move any holding to another group. Each month's budget goes only to groups below target, split by how far below they are; groups above target are paused and nothing is sold. Buys recorded this month count toward the budget automatically, and **Record buy** pre-fills the trade form. A projection shows how many months it takes to reach target at your budget, assuming flat prices.
+
 ### Grade maths (`src/lib/academics/calc.ts`)
 These are the same formulas as a typical "banked marks" spreadsheet:
 - module mark = Σ (assessment weight × mark); the weights within a module sum to 100

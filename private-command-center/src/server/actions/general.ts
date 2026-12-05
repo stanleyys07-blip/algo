@@ -90,3 +90,50 @@ export async function restoreBackup(json: string): Promise<ActionResult> {
     return fail(e);
   }
 }
+
+export async function savePlanBudget(input: { monthlyBudget: number; minOrder: number }): Promise<ActionResult> {
+  try {
+    const d = z.object({ monthlyBudget: z.coerce.number().min(0).max(1_000_000), minOrder: z.coerce.number().min(0).max(10_000) }).parse(input);
+    await prisma.settings.upsert({ where: { id: 1 }, update: d, create: { id: 1, ...d } });
+    return done("Monthly budget saved");
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function savePlanConfig(config: unknown): Promise<ActionResult> {
+  try {
+    const c = z
+      .object({
+        groups: z
+          .array(
+            z.object({
+              id: z.string().min(1).max(40),
+              name: z.string().trim().min(1).max(60),
+              target: z.number().min(0).max(1),
+              blurb: z.string().max(200),
+              buyTicker: z.string().trim().max(20),
+            }),
+          )
+          .min(1)
+          .max(10),
+        assign: z.record(z.string()),
+      })
+      .parse(config);
+    const sum = c.groups.reduce((a, g) => a + g.target, 0);
+    if (Math.abs(sum - 1) > 0.005) throw new Error(`Targets add up to ${(sum * 100).toFixed(0)}% — they need to total 100%`);
+    await prisma.settings.upsert({ where: { id: 1 }, update: { planConfig: JSON.stringify(c) }, create: { id: 1, planConfig: JSON.stringify(c) } });
+    return done("Plan saved");
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function resetPlanConfig(): Promise<ActionResult> {
+  try {
+    await prisma.settings.update({ where: { id: 1 }, data: { planConfig: "" } });
+    return done("Plan reset to the default groups");
+  } catch (e) {
+    return fail(e);
+  }
+}

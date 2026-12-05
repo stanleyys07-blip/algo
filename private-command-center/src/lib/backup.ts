@@ -21,6 +21,9 @@ export const datasetSchema = z.object({
       yearWeights: z.string(),
       degreeTitle: z.string(),
       institution: z.string(),
+      monthlyBudget: z.number(),
+      minOrder: z.number(),
+      planConfig: z.string(),
     })
     .partial()
     .optional(),
@@ -210,6 +213,9 @@ export async function exportDataset(prisma: PrismaClient): Promise<Dataset> {
           yearWeights: s.yearWeights,
           degreeTitle: s.degreeTitle,
           institution: s.institution,
+          monthlyBudget: s.monthlyBudget,
+          minOrder: s.minOrder,
+          planConfig: s.planConfig,
         }
       : undefined,
     holdings: holdings.map(({ ticker, name, assetClass, sector, geography, currency, quantity, avgCost, manualPrice, notes, volOverride, betaOverride, expReturnOverride }) => ({

@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpenCheck, Briefcase, BriefcaseBusiness, CandlestickChart, GraduationCap, LayoutDashboard, Landmark, ScrollText, Settings2 } from "lucide-react";
+import { BookOpenCheck, Briefcase, CalendarCheck, BriefcaseBusiness, CandlestickChart, GraduationCap, LayoutDashboard, Landmark, ScrollText, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -10,6 +10,7 @@ const NAV = [
   { href: "/", label: "Executive Overview", icon: LayoutDashboard, key: "G O" },
   { section: "Portfolio" },
   { href: "/portfolio", label: "Holdings", icon: Briefcase, key: "G P" },
+  { href: "/portfolio/plan", label: "Monthly Plan", icon: CalendarCheck, key: "G L" },
   { href: "/portfolio/advisory", label: "Advisory Committee", icon: Landmark, key: "G A" },
   { href: "/portfolio/trades", label: "Trade Ledger", icon: CandlestickChart, key: "G T" },
   { section: "Academics" },

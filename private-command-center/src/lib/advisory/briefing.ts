@@ -132,7 +132,7 @@ export function buildBriefing(s: PortfolioSnapshot, r: RiskReport): Briefing {
     });
   ideas.push({
     title: "Add a simple 'core' holding",
-    text: `A broad index fund like VOO (S&P 500) or VT (whole world) gives instant spread across hundreds of companies and sectors you don't own (health care, energy, consumer staples). Many investors keep 25–40% in one.`,
+    text: `A broad index fund like VOO (S&P 500) or VT (whole world) gives instant spread across hundreds of companies and sectors you don't own (health care, energy, consumer staples). Many investors keep 25–40% in one. Your Monthly Plan shows how to build it with new money.`,
   });
   if (top && top.weight > 0.15)
     ideas.push({ title: `Cap ${top.ticker}`, text: `Keeping any single stock under ~12% limits the damage from one bad earnings report. That would mean trimming about ${m(top.marketValue - nav * 0.12)}.` });
