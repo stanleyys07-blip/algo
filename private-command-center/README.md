@@ -24,6 +24,9 @@ npm run dev                   # http://localhost:3000
 
 Requires Node 20 or later.
 
+### Running in GitHub Codespaces
+Open the repo → **Code → Codespaces → Create codespace** on this branch, drag your `personal.json` into `private-command-center/prisma/data/`, run the quick-start commands in the terminal, then click **Open in Browser** for port 3000. Forwarded Codespaces URLs (`*.app.github.dev`) are already trusted for server actions in `next.config.ts`; if you use another tunnel or proxy, add its host to `allowedOrigins` there.
+
 ### Seed data
 
 `npm run setup` / `npm run db:reset` load, in order of preference:
