@@ -18,8 +18,9 @@ export const dynamic = "force-dynamic";
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const settings = await getSettings();
   return (
-    <html lang="en-GB">
-      <body>
+    <html lang="en-GB" suppressHydrationWarning>
+      {/* Browser extensions (Grammarly, password managers) inject attributes here before React loads. */}
+      <body suppressHydrationWarning>
         <ToastProvider>
           <Sidebar ownerName={settings.ownerName} />
           <div className="md:pl-[248px]">
