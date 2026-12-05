@@ -144,6 +144,8 @@ const SECTOR_VOL_ADJ: Record<string, number> = {
   "Real Estate": 0.95,
 };
 
+export type RiskSource = "assumed" | "measured" | "override";
+
 export interface ResolvedRisk {
   vol: number;
   expReturn: number;
@@ -151,6 +153,12 @@ export interface ResolvedRisk {
   duration: number;
   style: NonNullable<InstrumentRef["style"]>;
   lookThrough?: Record<string, number>;
+  /** Where each figure came from. */
+  src: { vol: RiskSource; beta: RiskSource; expReturn: RiskSource };
+  /** The built-in assumptions (kept for reference when measured/overridden). */
+  assumed: { vol: number; beta: number; expReturn: number };
+  /** Trading days of history behind measured figures. */
+  obs?: number;
 }
 
 export function resolveRisk(ticker: string, assetClass: AssetClass, sector: string): ResolvedRisk {
@@ -158,10 +166,15 @@ export function resolveRisk(ticker: string, assetClass: AssetClass, sector: stri
   const d = ASSET_CLASS_DEFAULTS[assetClass] ?? ASSET_CLASS_DEFAULTS.EQUITY;
   const sectorAdj = assetClass === "EQUITY" ? SECTOR_VOL_ADJ[sector] ?? 1 : 1;
   const growthy = ["Technology", "Communication Services", "Consumer Discretionary"].includes(sector);
+  const vol = ref.vol ?? d.vol * sectorAdj;
+  const expReturn = ref.expReturn ?? d.expReturn;
+  const beta = ref.beta ?? d.beta * (growthy ? 1.15 : sectorAdj < 1 ? 0.75 : 1);
   return {
-    vol: ref.vol ?? d.vol * sectorAdj,
-    expReturn: ref.expReturn ?? d.expReturn,
-    beta: ref.beta ?? d.beta * (growthy ? 1.15 : sectorAdj < 1 ? 0.75 : 1),
+    vol,
+    expReturn,
+    beta,
+    src: { vol: "assumed", beta: "assumed", expReturn: "assumed" },
+    assumed: { vol, beta, expReturn },
     duration: ref.duration ?? d.duration ?? (sector === "Real Estate" || sector === "Utilities" ? 4 : 0),
     style:
       ref.style ??

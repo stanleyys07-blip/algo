@@ -41,6 +41,10 @@ model Holding {
   quantity    Float
   avgCost     Float // per unit, in trading currency
   manualPrice Float? // manual price override (trading currency)
+  // Risk-model overrides (blank = measured from price history, else built-in assumption)
+  volOverride       Float? // annualised volatility, decimal
+  betaOverride      Float?
+  expReturnOverride Float? // long-run expected annual return, decimal
   notes       String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -112,12 +116,16 @@ model Assessment {
 
 model Application {
   id                  String          @id @default(cuid())
-  university          String
-  program             String
+  track               String          @default("MASTERS") // MASTERS | INTERNSHIP
+  university          String // organisation: university or firm
+  program             String // programme or role
   country             String
   city                String?
   intake              String // e.g. "Sep 2027"
-  stage               String // RESEARCHING | DRAFTING_SOP | REFEREES_PENDING | SUBMITTED | INTERVIEW | OFFER
+  stage               String // see MASTERS_STAGES / INTERNSHIP_STAGES in src/lib/types.ts
+  division            String? // internships: e.g. Investment Banking, Markets, Asset Management
+  compensation        Float? // internships: pay for the placement (per month, tuitionCurrency)
+  referral            String? // internships: contact / referral
   priority            String          @default("TARGET") // REACH | TARGET | SAFETY
   deadline            DateTime
   scholarshipDeadline DateTime?

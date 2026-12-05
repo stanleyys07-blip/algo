@@ -7,7 +7,6 @@ import { FocusList } from "@/components/overview/FocusList";
 import { Countdown } from "@/components/ui/client";
 import { Badge, Card, CardHeader, Progress, Stat } from "@/components/ui/primitives";
 import { computeSession } from "@/lib/academics/calc";
-import { DESKS } from "@/lib/advisory/engine";
 import { getAdvisoryBundle } from "@/lib/advisory/load";
 import { actionQueue, nextDeadline, readiness } from "@/lib/applications/calc";
 import { prisma } from "@/lib/db";
@@ -18,7 +17,7 @@ import { cn } from "@/lib/utils";
 export default async function OverviewPage() {
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
-  const [{ settings, snapshot, memo, risk }, modules, apps, focus] = await Promise.all([
+  const [{ settings, snapshot, risk, briefing }, modules, apps, focus] = await Promise.all([
     getAdvisoryBundle(),
     getModules(),
     getApplications(),
@@ -28,10 +27,13 @@ export default async function OverviewPage() {
   const ccy = snapshot.baseCurrency;
   const sec = snapshot.secondaryCurrency;
   const session = computeSession(modules, settings.currentSession, settings.targetMark);
-  const next = nextDeadline(apps);
+  const next = nextDeadline(apps.filter((a) => a.track === "MASTERS"));
+  const nextIntern = nextDeadline(apps.filter((a) => a.track === "INTERNSHIP" && a.stage !== "REJECTED"));
   const queue = actionQueue(apps, 7);
   const exams = upcomingAssessments(modules, 60);
-  const alert = memo.topAlert;
+  const rank = { act: 0, watch: 1, good: 2 } as const;
+  const worst = [...briefing.tiles].sort((a, b) => rank[a.light] - rank[b.light])[0];
+  const redTiles = briefing.tiles.filter((t) => t.light === "act");
   const navSeries = snapshot.series.slice(-63).map((p) => p.portfolio);
   const now = new Date();
 
@@ -47,7 +49,12 @@ export default async function OverviewPage() {
             Book at {money(t.nav, ccy)}, {session.headline.charAt(0).toLowerCase() + session.headline.slice(1)}{" "}
             {next ? (
               <>
-                Next deadline: <span className="text-alabaster">{next.university}</span> on {shortDate(next.deadline)}.
+                Next Master&apos;s deadline: <span className="text-alabaster">{next.university}</span> on {shortDate(next.deadline)}.
+              </>
+            ) : null}
+            {nextIntern ? (
+              <>
+                {" "}Next internship deadline: <span className="text-alabaster">{nextIntern.university}</span> on {shortDate(nextIntern.deadline)}.
               </>
             ) : null}
           </p>
@@ -68,19 +75,21 @@ export default async function OverviewPage() {
           <Sparkline data={navSeries} positive={navSeries.length ? navSeries[navSeries.length - 1] >= navSeries[0] : undefined} height={48} />
         </Card>
 
-        <Card className={cn("card-hover animate-fade-up [animation-delay:60ms]", alert && ["critical", "high"].includes(alert.severity) && "border-crimson/30")}>
+        <Card className={cn("card-hover animate-fade-up [animation-delay:60ms]", worst?.light === "act" && "border-crimson/30")}>
           <CardHeader
-            eyebrow="Top advisory alert"
+            eyebrow="Portfolio check-up"
             icon={Landmark}
-            right={alert && <Badge tone={alert.severity === "critical" || alert.severity === "high" ? "crimson" : "amber"} dot>{alert.severity}</Badge>}
+            right={worst && <Badge tone={worst.light === "act" ? "crimson" : worst.light === "watch" ? "amber" : "emerald"} dot>{worst.light === "act" ? "needs attention" : worst.light === "watch" ? "keep an eye" : "looking good"}</Badge>}
           />
           <div className="px-5 pb-5 pt-3">
-            {alert ? (
+            {worst ? (
               <>
-                <div className="text-[15px] font-medium leading-snug">{alert.title}</div>
-                <div className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-mist">{alert.detail}</div>
+                <div className="text-[15px] font-medium leading-snug">
+                  {worst.label}: {worst.verdict.toLowerCase()}
+                </div>
+                <div className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-mist">{worst.text}</div>
                 <Link href="/portfolio/advisory" className="mt-3 inline-flex items-center gap-1 text-xs text-gold hover:text-gold-bright">
-                  {DESKS[alert.desk].name} <ArrowUpRight className="h-3 w-3" />
+                  Read your check-up <ArrowUpRight className="h-3 w-3" />
                 </Link>
               </>
             ) : (
@@ -218,22 +227,19 @@ export default async function OverviewPage() {
         </Card>
       </div>
 
-      {alert && memo.findings.filter((f) => ["critical", "high"].includes(f.severity)).length > 1 && (
+      {redTiles.length > 1 && (
         <Card className="animate-fade-up border-crimson/20">
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-4 text-sm">
             <span className="flex items-center gap-2 text-crimson">
-              <AlertTriangle className="h-4 w-4" /> Committee flags
+              <AlertTriangle className="h-4 w-4" /> Worth your attention
             </span>
-            {memo.findings
-              .filter((f) => ["critical", "high"].includes(f.severity))
-              .slice(0, 4)
-              .map((f) => (
-                <span key={f.title} className="text-mist">
-                  {f.title}
-                </span>
-              ))}
+            {redTiles.map((t) => (
+              <span key={t.key} className="text-mist">
+                {t.label}: {t.verdict.toLowerCase()}
+              </span>
+            ))}
             <Link href="/portfolio/advisory" className="ml-auto text-xs text-gold hover:text-gold-bright">
-              Read memo →
+              See why →
             </Link>
           </div>
         </Card>

@@ -169,7 +169,7 @@ export function buildMemo(input: {
       desk: "equity",
       severity: aiW > 0.45 ? "critical" : "high",
       title: `Single-theme concentration: AI compute & semis = ${pct(aiW, { decimals: 1 })} of NAV`,
-      detail: `${aiNames.map((p) => `${p.ticker} ${pct(p.weight, { decimals: 1 })}`).join(", ")}. These names share one demand driver (hyperscaler AI capex) and are modelled at ρ ≈ 0.8–0.9 to each other — in a capex pause they will fall together. "Tech Drawdown −20%" scenario: ${m(stress[1].impact)} (${pct(stress[1].impactPct, { decimals: 1 })}).`,
+      detail: `${aiNames.map((p) => `${p.ticker} ${pct(p.weight, { decimals: 1 })}`).join(", ")}. These names share one demand driver (big-tech AI spending) and ${aiCorrText(r, aiNames.map((p) => p.ticker))} — in a spending pause they would likely fall together. "Tech Drawdown −20%" scenario: ${m(stress[1].impact)} (${pct(stress[1].impactPct, { decimals: 1 })}).`,
       metric: `${aiNames.length} names`,
     });
   if (r.maxSector.weight > 0.35)
@@ -295,6 +295,14 @@ export function buildMemo(input: {
       : "Committee view: balanced book; maintain discipline on position sizing.";
 
   return { generatedAt: new Date().toISOString(), headline, summary, findings: f, actions: a, topAlert, stress, disclaimer: DISCLAIMER };
+}
+
+function aiCorrText(r: RiskReport, tickers: string[]) {
+  const set = new Set(tickers);
+  const ps = r.allPairs.filter((p) => set.has(p.a) && set.has(p.b));
+  if (!ps.length) return "tend to move together";
+  const avg = ps.reduce((a, p) => a + p.rho, 0) / ps.length;
+  return `${r.correlationSource === "assumed" ? "are assumed to have" : "had"} an average correlation of ${avg.toFixed(2)} with each other${r.correlationSource === "assumed" ? "" : " over the last year"}`;
 }
 
 function bestWorst(months: { label: string; ret: number }[], dir: 1 | -1) {

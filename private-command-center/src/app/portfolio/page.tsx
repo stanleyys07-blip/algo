@@ -96,28 +96,31 @@ export default async function PortfolioPage() {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="animate-fade-up">
-          <CardHeader eyebrow="Ex-ante risk model" icon={ShieldAlert} title="Risk & concentration" />
+          <CardHeader eyebrow="Risk at a glance" icon={ShieldAlert} title="How risky is this portfolio?" />
           <dl className="mt-3 divide-y divide-hairline/70 px-5 pb-4 text-sm">
-            {[
-              ["Expected return", pct(r.expectedReturn, { decimals: 1 })],
-              ["Expected volatility", pct(r.expectedVol, { decimals: 1 })],
-              ["Sharpe (heuristic)", r.sharpe.toFixed(2)],
-              ["Equity beta", r.equityBeta.toFixed(2)],
-              ["Herfindahl (HHI)", r.hhi.toFixed(3)],
-              ["Effective positions", r.effectiveN.toFixed(1)],
-              ["Top-5 weight", pct(r.top5Weight, { decimals: 1 })],
-              ["Largest sector", `${r.maxSector.name} ${pct(r.maxSector.weight, { decimals: 0 })}`],
-              ["Duration", `${r.durationYears.toFixed(1)} yrs`],
-            ].map(([k, v]) => (
-              <div key={k} className="flex justify-between py-2">
-                <dt className="text-mist">{k}</dt>
-                <dd className="num">{v}</dd>
+            {(
+              [
+                ["How bumpy (volatility)", `±${pct(r.expectedVol, { decimals: 0 })} a year`, "How much the portfolio typically swings in a year. The S&P 500 is around ±16%."],
+                ["Moves vs market (beta)", `${r.equityBeta.toFixed(2)}×`, "If the market moves 10%, this portfolio tends to move about this many times as much."],
+                ["Expected yearly return", pct(r.expectedReturn, { decimals: 1 }), "A long-run estimate, not a prediction. Edit the assumptions on the Advisory page."],
+                ["Return for the risk (Sharpe)", r.sharpe.toFixed(2), "Expected return above cash, divided by bumpiness. Higher is better; ~0.3–0.5 is typical for stocks."],
+                ["Number of real bets", r.effectiveN.toFixed(1), "Holdings that move together count as fewer bets. More = better spread."],
+                ["Top 5 holdings", pct(r.top5Weight, { decimals: 0 }), "Share of your money in your five biggest positions."],
+                ["Biggest sector", `${r.maxSector.name} ${pct(r.maxSector.weight, { decimals: 0 })}`, "The industry where most of your money sits."],
+              ] as const
+            ).map(([k, v, hint]) => (
+              <div key={k} className="flex justify-between gap-4 py-2" title={hint}>
+                <dt className="cursor-help text-mist underline decoration-hairline-strong decoration-dotted underline-offset-4">{k}</dt>
+                <dd className="num text-right">{v}</dd>
               </div>
             ))}
           </dl>
+          <p className="px-5 pb-4 text-[11px] text-fog">
+            Hover a label for what it means. Figures are {s.riskSources.measured ? "measured from real price history where available" : "built-in estimates until real prices load"}.
+          </p>
         </Card>
         <Card className="animate-fade-up">
-          <CardHeader eyebrow="Risk budget" title="Contribution to variance" />
+          <CardHeader eyebrow="Where your risk comes from" title="Share of the ups and downs, by holding" />
           <ul className="mt-4 space-y-2.5 px-5 pb-5">
             {r.riskContribution.slice(0, 9).map((x) => (
               <li key={x.ticker} className="grid grid-cols-[56px_1fr_52px] items-center gap-3 text-sm">
@@ -130,10 +133,10 @@ export default async function PortfolioPage() {
               </li>
             ))}
           </ul>
-          <p className="px-5 pb-5 text-[11px] text-fog">Grey = capital weight · gold/red = share of portfolio variance (red when risk share exceeds 1.2× capital).</p>
+          <p className="px-5 pb-5 text-[11px] text-fog">Grey = how much money is in it · gold = how much of the portfolio&apos;s swings it causes. Red means it causes more swings than its size suggests.</p>
         </Card>
         <Card className="animate-fade-up">
-          <CardHeader eyebrow="Correlation overlap" title="Clustered exposures" />
+          <CardHeader eyebrow="Holdings that move together" title="Pairs that rise and fall in step" />
           <ul className="mt-3 divide-y divide-hairline/70 px-5 pb-4 text-sm">
             {r.highCorrPairs.map((p) => (
               <li key={p.a + p.b} className="flex items-center justify-between py-2">

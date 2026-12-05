@@ -14,6 +14,10 @@ export interface ChecklistLite {
 
 export interface ApplicationLite {
   id: string;
+  track: string;
+  division: string | null;
+  compensation: number | null;
+  referral: string | null;
   university: string;
   program: string;
   country: string;
@@ -34,8 +38,9 @@ export interface ApplicationLite {
 
 export type Urgency = "overdue" | "critical" | "soon" | "upcoming" | "later" | "done";
 
-const POST_SUBMISSION: Stage[] = ["SUBMITTED", "INTERVIEW", "OFFER"];
+const POST_SUBMISSION: Stage[] = ["SUBMITTED", "INTERVIEW", "OFFER", "APPLIED", "ONLINE_TEST", "ASSESSMENT_CENTRE", "REJECTED"];
 
+/** Past the application deadline stage (submitted / in process / closed). */
 export function isSubmitted(stage: string) {
   return POST_SUBMISSION.includes(stage as Stage);
 }
@@ -78,21 +83,22 @@ export function actionQueue(apps: ApplicationLite[], horizon = 7, now = new Date
     return days <= horizon ? days : null;
   };
   for (const a of apps) {
-    const ctx = `${a.university} · ${a.program}`;
+    if (a.stage === "REJECTED") continue;
+    const ctx = `${a.track === "INTERNSHIP" ? "Internship · " : ""}${a.university} · ${a.program}`;
     if (!isSubmitted(a.stage)) {
       const d = within(a.deadline);
-      if (d !== null) out.push({ id: `dl-${a.id}`, kind: "deadline", title: "Submit application", context: ctx, due: a.deadline, daysLeft: d, href: `/applications?focus=${a.id}`, applicationId: a.id });
+      if (d !== null) out.push({ id: `dl-${a.id}`, kind: "deadline", title: "Submit application", context: ctx, due: a.deadline, daysLeft: d, href: `${a.track === "INTERNSHIP" ? "/internships" : "/applications"}?focus=${a.id}`, applicationId: a.id });
     }
     if (a.scholarshipDeadline && ["NONE", "ELIGIBLE"].includes(a.scholarshipStatus)) {
       const d = within(a.scholarshipDeadline);
       if (d !== null)
-        out.push({ id: `sch-${a.id}`, kind: "scholarship", title: a.scholarshipName ?? "Scholarship deadline", context: ctx, due: a.scholarshipDeadline, daysLeft: d, href: `/applications?focus=${a.id}`, applicationId: a.id });
+        out.push({ id: `sch-${a.id}`, kind: "scholarship", title: a.scholarshipName ?? "Scholarship deadline", context: ctx, due: a.scholarshipDeadline, daysLeft: d, href: `${a.track === "INTERNSHIP" ? "/internships" : "/applications"}?focus=${a.id}`, applicationId: a.id });
     }
     for (const c of a.checklist) {
       if (c.status === "DONE") continue;
       const d = within(c.dueDate);
       if (d !== null)
-        out.push({ id: `cl-${c.id}`, kind: "task", title: c.label + (c.detail ? ` — ${c.detail}` : ""), context: ctx, due: c.dueDate!, daysLeft: d, href: `/applications?focus=${a.id}`, applicationId: a.id, checklistId: c.id });
+        out.push({ id: `cl-${c.id}`, kind: "task", title: c.label + (c.detail ? ` — ${c.detail}` : ""), context: ctx, due: c.dueDate!, daysLeft: d, href: `${a.track === "INTERNSHIP" ? "/internships" : "/applications"}?focus=${a.id}`, applicationId: a.id, checklistId: c.id });
     }
   }
   return out.sort((x, y) => x.daysLeft - y.daysLeft);

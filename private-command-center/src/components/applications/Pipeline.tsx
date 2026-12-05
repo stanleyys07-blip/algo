@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarRange, CheckCircle2, Circle, CircleDot, ExternalLink, KanbanSquare, MapPin, Pencil, Plus, Trash2 } from "lucide-react";
+import { Briefcase, CalendarRange, CheckCircle2, Circle, CircleDot, ExternalLink, KanbanSquare, MapPin, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useOptimistic, useState, useTransition } from "react";
 
@@ -9,9 +9,10 @@ import { Countdown, Modal } from "@/components/ui/client";
 import { Badge, Card, CardHeader, Progress } from "@/components/ui/primitives";
 import { actionQueue, isSubmitted, readiness, type ApplicationLite } from "@/lib/applications/calc";
 import { dayMonth, money, MS_DAY, shortDate, toInputDate } from "@/lib/format";
-import { CHECKLIST_CATEGORIES, PRIORITIES, SCHOLARSHIP_STATUSES, STAGE_LABEL, STAGES, type Stage } from "@/lib/types";
+import { CHECKLIST_CATEGORIES, DIVISIONS, PRIORITIES, SCHOLARSHIP_STATUSES, STAGE_LABEL, stagesFor, type Stage, type Track } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
+  addExampleInternships,
   cycleChecklistStatus,
   deleteApplication,
   deleteChecklistItem,
@@ -28,9 +29,21 @@ const STAGE_DOT: Record<Stage, string> = {
   SUBMITTED: "bg-gold",
   INTERVIEW: "bg-[#B58AD8]",
   OFFER: "bg-emerald",
+  APPLIED: "bg-sky",
+  ONLINE_TEST: "bg-amber",
+  ASSESSMENT_CENTRE: "bg-[#5FB7C2]",
+  REJECTED: "bg-crimson",
 };
 
-export function Pipeline({ apps }: { apps: ApplicationLite[] }) {
+/** Wording that differs between the Master's and internship trackers. */
+const COPY = {
+  MASTERS: { org: "University", role: "Programme", intake: "Intake", add: "Add programme", noun: "programme", eyebrow: "Applications pipeline" },
+  INTERNSHIP: { org: "Firm", role: "Role", intake: "Season", add: "Add internship", noun: "internship", eyebrow: "Internship pipeline" },
+} as const;
+
+export function Pipeline({ apps, track = "MASTERS" }: { apps: ApplicationLite[]; track?: Track }) {
+  const STAGES = stagesFor(track);
+  const copy = COPY[track];
   const [view, setView] = useState<"kanban" | "timeline">("kanban");
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<ApplicationLite | "new" | null>(null);
@@ -67,7 +80,7 @@ export function Pipeline({ apps }: { apps: ApplicationLite[] }) {
       {/* Summary + queue */}
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
         <Card className="animate-fade-up xl:col-span-2">
-          <div className="grid grid-cols-3 gap-px overflow-hidden rounded-xl bg-hairline md:grid-cols-6">
+          <div className={cn("grid grid-cols-3 gap-px overflow-hidden rounded-xl bg-hairline", STAGES.length > 6 ? "md:grid-cols-7" : "md:grid-cols-6")}>
             {STAGES.map((s) => {
               const n = optimistic.filter((a) => a.stage === s).length;
               return (
@@ -92,7 +105,7 @@ export function Pipeline({ apps }: { apps: ApplicationLite[] }) {
             </div>
             <span className="text-xs text-fog">Drag cards between stages · click to open checklist</span>
             <button className="btn-gold ml-auto h-8 text-xs" onClick={() => setEditing("new")}>
-              <Plus className="h-3.5 w-3.5" /> Add programme
+              <Plus className="h-3.5 w-3.5" /> {copy.add}
             </button>
           </div>
         </Card>
@@ -117,8 +130,28 @@ export function Pipeline({ apps }: { apps: ApplicationLite[] }) {
         </Card>
       </div>
 
-      {view === "kanban" ? (
-        <div className="grid grid-flow-col auto-cols-[minmax(200px,1fr)] gap-3 overflow-x-auto pb-2">
+      {optimistic.length === 0 ? (
+        <Card className="animate-fade-up">
+          <div className="flex flex-col items-center px-6 py-14 text-center">
+            <div className="mb-3 rounded-full border border-hairline p-3">
+              <Briefcase className="h-5 w-5 text-gold/70" strokeWidth={1.5} />
+            </div>
+            <div className="display text-2xl">No {copy.noun}s tracked yet</div>
+            <p className="mt-2 max-w-md text-sm text-mist">Add your first {copy.noun}, or load a few clearly-labelled examples to see how the pipeline works.</p>
+            <div className="mt-5 flex gap-2">
+              <button className="btn-gold" onClick={() => setEditing("new")}>
+                <Plus className="h-4 w-4" /> {copy.add}
+              </button>
+              {track === "INTERNSHIP" && (
+                <button className="btn-ghost" onClick={() => start(async () => toast(await addExampleInternships()))}>
+                  <Sparkles className="h-4 w-4" /> Load examples
+                </button>
+              )}
+            </div>
+          </div>
+        </Card>
+      ) : view === "kanban" ? (
+        <div className="grid grid-flow-col auto-cols-[minmax(150px,1fr)] gap-2.5 overflow-x-auto pb-2">
           {STAGES.map((s) => {
             const col = optimistic.filter((a) => a.stage === s);
             return (
@@ -157,11 +190,12 @@ export function Pipeline({ apps }: { apps: ApplicationLite[] }) {
                           <Badge tone={PRIORITY_TONE[a.priority as keyof typeof PRIORITY_TONE] ?? "mist"}>{a.priority.toLowerCase()}</Badge>
                         </div>
                         <div className="mt-1 text-xs text-mist">{a.program}</div>
+                        {a.division && <div className="mt-0.5 text-[11px] text-fog">{a.division}</div>}
                         <div className="mt-3 flex items-center justify-between gap-2">
                           <span className="num text-[11px] text-fog">
                             {dayMonth(a.deadline)} · {a.intake}
                           </span>
-                          <Countdown to={a.deadline} done={isSubmitted(a.stage)} compact />
+                          {a.stage === "REJECTED" ? <Badge tone="crimson">Closed</Badge> : <Countdown to={a.deadline} done={isSubmitted(a.stage)} compact />}
                         </div>
                         <Progress value={rd.pct} tone={rd.pct === 1 ? "emerald" : "gold"} className="mt-3" />
                         <div className="num mt-1.5 flex justify-between text-[10px] text-fog">
@@ -183,10 +217,10 @@ export function Pipeline({ apps }: { apps: ApplicationLite[] }) {
       )}
 
       <Modal open={!!open} onClose={() => setOpenId(null)} title={open?.university ?? ""} eyebrow={open ? `${open.program} · ${open.intake}` : ""} width="max-w-2xl">
-        {open && <AppDetail app={open} onEdit={() => (setEditing(open), setOpenId(null))} onClose={() => setOpenId(null)} />}
+        {open && <AppDetail app={open} stages={STAGES} onEdit={() => (setEditing(open), setOpenId(null))} onClose={() => setOpenId(null)} />}
       </Modal>
-      <Modal open={editing !== null} onClose={() => setEditing(null)} title={editing === "new" ? "Add programme" : "Edit programme"} eyebrow="Applications pipeline" width="max-w-2xl">
-        {editing !== null && <AppForm initial={editing === "new" ? null : editing} onDone={() => setEditing(null)} />}
+      <Modal open={editing !== null} onClose={() => setEditing(null)} title={editing === "new" ? copy.add : `Edit ${copy.noun}`} eyebrow={copy.eyebrow} width="max-w-2xl">
+        {editing !== null && <AppForm track={track} initial={editing === "new" ? null : editing} onDone={() => setEditing(null)} />}
       </Modal>
     </div>
   );
@@ -258,7 +292,8 @@ function Timeline({ apps, onOpen }: { apps: ApplicationLite[]; onOpen: (id: stri
 
 const STATUS_ICON = { TODO: Circle, IN_PROGRESS: CircleDot, DONE: CheckCircle2 } as const;
 
-function AppDetail({ app, onEdit, onClose }: { app: ApplicationLite; onEdit: () => void; onClose: () => void }) {
+function AppDetail({ app, stages, onEdit, onClose }: { app: ApplicationLite; stages: readonly Stage[]; onEdit: () => void; onClose: () => void }) {
+  const intern = app.track === "INTERNSHIP";
   const toast = useToast();
   const [pending, start] = useTransition();
   const [optimistic, cycle] = useOptimistic(app.checklist, (state, id: string) =>
@@ -285,21 +320,37 @@ function AppDetail({ app, onEdit, onClose }: { app: ApplicationLite; onEdit: () 
             className="field mt-1 h-8 text-xs"
             disabled={pending}
           >
-            {STAGES.map((s) => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}
+            {stages.map((s) => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}
           </select>
         </div>
-        <div>
-          <div className="eyebrow">Tuition</div>
-          <div className="num mt-1 text-sm">{app.tuition ? money(app.tuition, app.tuitionCurrency, { decimals: 0 }) : "—"}</div>
-        </div>
-        <div>
-          <div className="eyebrow">Scholarship</div>
-          <div className="mt-1 text-sm">{app.scholarshipName ?? "—"}</div>
-          <div className="text-[11px] text-amber">
-            {app.scholarshipStatus.toLowerCase()}
-            {app.scholarshipDeadline ? ` · ${dayMonth(app.scholarshipDeadline)}` : ""}
-          </div>
-        </div>
+        {intern ? (
+          <>
+            <div>
+              <div className="eyebrow">Pay</div>
+              <div className="num mt-1 text-sm">{app.compensation ? `${money(app.compensation, app.tuitionCurrency, { decimals: 0 })}/mo` : "—"}</div>
+            </div>
+            <div>
+              <div className="eyebrow">Division</div>
+              <div className="mt-1 text-sm">{app.division ?? "—"}</div>
+              {app.referral && <div className="text-[11px] text-emerald">Contact: {app.referral}</div>}
+            </div>
+          </>
+        ) : (
+          <>
+            <div>
+              <div className="eyebrow">Tuition</div>
+              <div className="num mt-1 text-sm">{app.tuition ? money(app.tuition, app.tuitionCurrency, { decimals: 0 }) : "—"}</div>
+            </div>
+            <div>
+              <div className="eyebrow">Scholarship</div>
+              <div className="mt-1 text-sm">{app.scholarshipName ?? "—"}</div>
+              <div className="text-[11px] text-amber">
+                {app.scholarshipStatus.toLowerCase()}
+                {app.scholarshipDeadline ? ` · ${dayMonth(app.scholarshipDeadline)}` : ""}
+              </div>
+            </div>
+          </>
+        )}
       </div>
       <div className="flex items-center gap-3 text-xs text-mist">
         <MapPin className="h-3.5 w-3.5" /> {app.city ? `${app.city}, ` : ""}
@@ -314,7 +365,7 @@ function AppDetail({ app, onEdit, onClose }: { app: ApplicationLite; onEdit: () 
 
       <div>
         <div className="mb-2 flex items-center justify-between">
-          <div className="eyebrow">Document & referee checklist</div>
+          <div className="eyebrow">{intern ? "Application checklist" : "Document & referee checklist"}</div>
           <span className="num text-xs text-mist">
             {rd.done}/{rd.total} · {(rd.pct * 100).toFixed(0)}%
           </span>
@@ -391,7 +442,9 @@ function AppDetail({ app, onEdit, onClose }: { app: ApplicationLite; onEdit: () 
   );
 }
 
-function AppForm({ initial, onDone }: { initial: ApplicationLite | null; onDone: () => void }) {
+function AppForm({ track, initial, onDone }: { track: Track; initial: ApplicationLite | null; onDone: () => void }) {
+  const intern = track === "INTERNSHIP";
+  const copy = COPY[track];
   const toast = useToast();
   const [pending, start] = useTransition();
   return (
@@ -401,17 +454,17 @@ function AppForm({ initial, onDone }: { initial: ApplicationLite | null; onDone:
         e.preventDefault();
         const v = Object.fromEntries(new FormData(e.currentTarget).entries());
         start(async () => {
-          const r = await upsertApplication(initial?.id ?? null, v);
+          const r = await upsertApplication(initial?.id ?? null, { ...v, track });
           toast(r);
           if (r.ok) onDone();
         });
       }}
     >
-      <Field label="University" name="university" required defaultValue={initial?.university} />
-      <Field label="Programme" name="program" required defaultValue={initial?.program} />
+      <Field label={copy.org} name="university" required defaultValue={initial?.university} placeholder={intern ? "e.g. Goldman Sachs" : ""} />
+      <Field label={copy.role} name="program" required defaultValue={initial?.program} placeholder={intern ? "e.g. Summer Analyst 2027" : ""} />
       <Field label="Country" name="country" required defaultValue={initial?.country ?? "United Kingdom"} />
-      <Field label="City" name="city" defaultValue={initial?.city ?? ""} />
-      <Field label="Intake" name="intake" required defaultValue={initial?.intake ?? "Sep 2027"} />
+      <Field label="City" name="city" defaultValue={initial?.city ?? (intern ? "London" : "")} />
+      <Field label={copy.intake} name="intake" required defaultValue={initial?.intake ?? (intern ? "Summer 2027" : "Sep 2027")} />
       <div>
         <label className="label">Priority</label>
         <select name="priority" defaultValue={initial?.priority ?? "TARGET"} className="field">
@@ -421,28 +474,46 @@ function AppForm({ initial, onDone }: { initial: ApplicationLite | null; onDone:
       <div>
         <label className="label">Stage</label>
         <select name="stage" defaultValue={initial?.stage ?? "RESEARCHING"} className="field">
-          {STAGES.map((s) => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}
+          {stagesFor(track).map((s) => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}
         </select>
       </div>
       <div>
         <label className="label">Application deadline</label>
         <input name="deadline" type="datetime-local" required defaultValue={initial ? new Date(new Date(initial.deadline).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ""} className="field num" />
       </div>
-      <Field label="Scholarship" name="scholarshipName" defaultValue={initial?.scholarshipName ?? ""} />
-      <div>
-        <label className="label">Scholarship deadline</label>
-        <input name="scholarshipDeadline" type="date" defaultValue={toInputDate(initial?.scholarshipDeadline)} className="field num" />
-      </div>
-      <div>
-        <label className="label">Scholarship status</label>
-        <select name="scholarshipStatus" defaultValue={initial?.scholarshipStatus ?? "NONE"} className="field">
-          {SCHOLARSHIP_STATUSES.map((s) => <option key={s}>{s}</option>)}
-        </select>
-      </div>
-      <div className="grid grid-cols-[1fr_80px] gap-2">
-        <Field label="Tuition" name="tuition" type="number" defaultValue={initial?.tuition ?? ""} />
-        <Field label="Ccy" name="tuitionCurrency" defaultValue={initial?.tuitionCurrency ?? "GBP"} />
-      </div>
+      {intern ? (
+        <>
+          <div>
+            <label className="label">Division</label>
+            <select name="division" defaultValue={initial?.division ?? "Investment Banking"} className="field">
+              {DIVISIONS.map((d) => <option key={d}>{d}</option>)}
+            </select>
+          </div>
+          <Field label="Contact / referral" name="referral" defaultValue={initial?.referral ?? ""} placeholder="Who you spoke to" />
+          <div className="grid grid-cols-[1fr_80px] gap-2">
+            <Field label="Pay per month" name="compensation" type="number" defaultValue={initial?.compensation ?? ""} />
+            <Field label="Ccy" name="tuitionCurrency" defaultValue={initial?.tuitionCurrency ?? "GBP"} />
+          </div>
+        </>
+      ) : (
+        <>
+          <Field label="Scholarship" name="scholarshipName" defaultValue={initial?.scholarshipName ?? ""} />
+          <div>
+            <label className="label">Scholarship deadline</label>
+            <input name="scholarshipDeadline" type="date" defaultValue={toInputDate(initial?.scholarshipDeadline)} className="field num" />
+          </div>
+          <div>
+            <label className="label">Scholarship status</label>
+            <select name="scholarshipStatus" defaultValue={initial?.scholarshipStatus ?? "NONE"} className="field">
+              {SCHOLARSHIP_STATUSES.map((s) => <option key={s}>{s}</option>)}
+            </select>
+          </div>
+          <div className="grid grid-cols-[1fr_80px] gap-2">
+            <Field label="Tuition" name="tuition" type="number" defaultValue={initial?.tuition ?? ""} />
+            <Field label="Ccy" name="tuitionCurrency" defaultValue={initial?.tuitionCurrency ?? "GBP"} />
+          </div>
+        </>
+      )}
       <div className="col-span-2">
         <Field label="Portal URL" name="portalUrl" defaultValue={initial?.portalUrl ?? ""} />
       </div>
@@ -450,9 +521,15 @@ function AppForm({ initial, onDone }: { initial: ApplicationLite | null; onDone:
         <label className="label">Notes</label>
         <textarea name="notes" rows={3} defaultValue={initial?.notes ?? ""} className="field h-auto py-2" />
       </div>
-      {!initial && <p className="col-span-2 text-xs text-fog">A standard checklist (SOP, CV, transcripts, tests, two referees) is created automatically.</p>}
+      {!initial && (
+        <p className="col-span-2 text-xs text-fog">
+          {intern
+            ? "A standard checklist (CV, cover letter, online tests, video interview, networking, technical prep) is created automatically."
+            : "A standard checklist (SOP, CV, transcripts, tests, two referees) is created automatically."}
+        </p>
+      )}
       <div className="col-span-2 flex justify-end">
-        <button disabled={pending} className="btn-gold">{pending ? "Saving…" : "Save programme"}</button>
+        <button disabled={pending} className="btn-gold">{pending ? "Saving…" : `Save ${copy.noun}`}</button>
       </div>
     </form>
   );

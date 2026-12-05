@@ -2,6 +2,7 @@
 // Everything here is illustrative: positions, marks and application details are
 // examples, and programme deadlines must be checked against official sites.
 
+import { sampleInternships } from "../../src/lib/applications/examples";
 import type { Dataset } from "../../src/lib/backup";
 
 const DAY = 86_400_000;
@@ -108,7 +109,14 @@ export function buildSample(now: Date): Dataset {
         ],
       },
     ],
-    applications: sampleApplications(now),
+    applications: [
+      ...sampleApplications(now),
+      ...sampleInternships(now).map((a) => ({
+        ...a,
+        deadline: a.deadline.toISOString(),
+        checklist: a.checklist.map((c) => ({ ...c, dueDate: c.dueDate?.toISOString() ?? null })),
+      })),
+    ],
     focusTasks: sampleFocus(now),
   };
 }

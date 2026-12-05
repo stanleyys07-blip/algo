@@ -36,6 +36,9 @@ export const datasetSchema = z.object({
       avgCost: z.number(),
       manualPrice: z.number().nullable().optional(),
       notes: z.string().nullable().optional(),
+      volOverride: z.number().nullable().optional(),
+      betaOverride: z.number().nullable().optional(),
+      expReturnOverride: z.number().nullable().optional(),
     }),
   ),
   trades: z.array(
@@ -73,6 +76,10 @@ export const datasetSchema = z.object({
   ),
   applications: z.array(
     z.object({
+      track: z.string().optional(),
+      division: z.string().nullable().optional(),
+      compensation: z.number().nullable().optional(),
+      referral: z.string().nullable().optional(),
       university: z.string(),
       program: z.string(),
       country: z.string(),
@@ -205,8 +212,8 @@ export async function exportDataset(prisma: PrismaClient): Promise<Dataset> {
           institution: s.institution,
         }
       : undefined,
-    holdings: holdings.map(({ ticker, name, assetClass, sector, geography, currency, quantity, avgCost, manualPrice, notes }) => ({
-      ticker, name, assetClass, sector, geography, currency, quantity, avgCost, manualPrice, notes,
+    holdings: holdings.map(({ ticker, name, assetClass, sector, geography, currency, quantity, avgCost, manualPrice, notes, volOverride, betaOverride, expReturnOverride }) => ({
+      ticker, name, assetClass, sector, geography, currency, quantity, avgCost, manualPrice, notes, volOverride, betaOverride, expReturnOverride,
     })),
     trades: trades.map((t) => ({
       ticker: t.ticker,
@@ -229,6 +236,10 @@ export async function exportDataset(prisma: PrismaClient): Promise<Dataset> {
       assessments: m.assessments.map((a) => ({ title: a.title, type: a.type, weight: a.weight, mark: a.mark, dueDate: iso(a.dueDate), dueLabel: a.dueLabel })),
     })),
     applications: applications.map((a) => ({
+      track: a.track,
+      division: a.division,
+      compensation: a.compensation,
+      referral: a.referral,
       university: a.university,
       program: a.program,
       country: a.country,

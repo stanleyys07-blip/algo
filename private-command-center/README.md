@@ -4,7 +4,7 @@ A private, local-first console for three parts of life:
 
 1. **Portfolio & Bulge-Bracket Advisory Desk**: holdings, live or delayed quotes, P&L, allocation, benchmark backtest, a three-desk Investment Committee memo (an offline quant engine plus live Claude memos), and a scenario stress-tester.
 2. **Grade Tracker**: a credit-weighted module ledger with banked marks, the exact average needed on everything still to come, a what-if simulator and UK Honours classification.
-3. **Master's Applications**: a kanban and timeline pipeline, live deadline countdowns, document and referee checklists, and a next-7-days action queue.
+3. **Master's Applications and Internships**: two kanban and timeline pipelines (internships add online tests, assessment centres, rejections, division, pay and referrals), live deadline countdowns, document and referee checklists, and a next-7-days action queue.
 
 It also has an **Executive Overview** briefing that combines all three, a **⌘K / Ctrl+K command bar** for quick-adding trades, grades and tasks, and **one-click JSON/CSV backup**.
 
@@ -66,6 +66,8 @@ Prices come from a chain of sources. The app tries **Yahoo Finance** first (dela
 - **Stress tester:** a factor shock model with sliders for equity beta, tech/growth loading, sector rate sensitivities, bond duration and convexity, and FX translation. Presets include *Rates +100bps*, *Tech Drawdown −20%*, *GBP/USD +10%*, *Global Recession*, *2022-style Stagflation* and *Risk-On Rally*.
 
 ### Advisory Committee (`src/lib/advisory`)
+- **Plain-English check-up first:** four traffic-light tiles (spread of risk, how bumpy, safety cushion, how you're doing), "what matters most", and "ideas to consider". The detailed committee memo, the assumptions and a jargon glossary sit underneath in collapsible sections.
+- **Measured risk:** volatility, beta (against your benchmark) and correlations are calculated from the last year of real daily prices (at least 60 trading days needed). They fall back to built-in estimates when only simulated prices are available. **Assumptions & data** shows where every figure came from (measured, estimate, or yours), and you can override any holding's volatility, beta or expected return.
 - The **offline quant engine** turns the metrics into findings from three desks (Macro & Allocation, Equity Research / Concentration Risk, Execution / Rebalancing) and an action ledger tagged **Watchlist / Rebalance / Hedge / Tax**, with money and share sizing. It flags things like single-theme concentration (for example AI compute and semiconductors), single-name weight, missing defensive assets, losers to re-underwrite, and home-currency exposure.
 - The **live Claude memo** (`/api/advisory`) streams a narrative memo from Claude (`claude-opus-5-5`, adaptive thinking, server-side refusal fallback). The prompt passes the computed metrics as JSON and instructs the model to treat them as its *only* source of numbers. Memos are saved to the database.
 - Every memo carries a disclaimer. This is educational analysis of your own data, not investment advice.

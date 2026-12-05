@@ -61,10 +61,10 @@ export function LiveMemo({ enabled, latest }: { enabled: boolean; latest: { cont
           <Badge tone={enabled ? "gold" : "mist"} dot>
             {enabled ? "Claude · live" : "Offline"}
           </Badge>
-          {stamp && status !== "streaming" && <span className="num text-[11px] text-fog">Last convened {new Date(stamp).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</span>}
+          {stamp && status !== "streaming" && <span className="num text-[11px] text-fog">Last written {new Date(stamp).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</span>}
           {status === "streaming" && (
             <span className="flex items-center gap-1.5 text-xs text-gold">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Committee in session…
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Writing your check-up…
             </span>
           )}
         </div>
@@ -74,7 +74,7 @@ export function LiveMemo({ enabled, latest }: { enabled: boolean; latest: { cont
           </button>
         ) : (
           <button className="btn-gold h-8 text-xs" onClick={run} disabled={!enabled} title={enabled ? "" : "Add ANTHROPIC_API_KEY to .env to enable"}>
-            <Sparkles className="h-3.5 w-3.5" /> {text ? "Reconvene committee" : "Convene committee"}
+            <Sparkles className="h-3.5 w-3.5" /> {text ? "Write a fresh check-up" : "Write my check-up"}
           </button>
         )}
       </div>
@@ -86,10 +86,10 @@ export function LiveMemo({ enabled, latest }: { enabled: boolean; latest: { cont
           </article>
         ) : (
           <div className="mx-auto max-w-md text-center">
-            <div className="display text-2xl">{enabled ? "The committee has not yet convened." : "Live memos are off."}</div>
+            <div className="display text-2xl">{enabled ? "No AI check-up yet." : "AI check-ups are off."}</div>
             <p className="mt-2 text-sm text-mist">
               {enabled ? (
-                "Claude reads your computed metrics — weights, risk model, stress results and trades — and drafts a three-desk Investment Committee memo. Numbers are grounded strictly in your data."
+                "Claude reads your numbers (holdings, performance, risk and what-if results) and writes a short plain-English check-up — what\'s going well, what to watch, and ideas to consider. It only uses your data."
               ) : (
                 <>
                   Add <code className="num text-gold">ANTHROPIC_API_KEY</code> to <code className="num text-gold">.env</code> and restart to enable live Claude memos. The quant memo above is always available offline.

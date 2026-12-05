@@ -1,10 +1,12 @@
-import { Gauge, Landmark, ScrollText, ShieldCheck, Sparkles } from "lucide-react";
+import { BookOpen, ChevronDown, Gauge, Landmark, Lightbulb, ScrollText, ShieldCheck, SlidersHorizontal, Sparkles } from "lucide-react";
 import { Suspense } from "react";
 
+import { AssumptionsPanel } from "@/components/advisory/AssumptionsPanel";
 import { LiveMemo } from "@/components/advisory/LiveMemo";
 import { StressTester } from "@/components/advisory/StressTester";
 import { Badge, Card, CardHeader, PageHeader } from "@/components/ui/primitives";
-import { DESKS, type ActionKind, type DeskId } from "@/lib/advisory/engine";
+import { GLOSSARY, type Light } from "@/lib/advisory/briefing";
+import { AI_INFRA, DESKS, type ActionKind, type DeskId } from "@/lib/advisory/engine";
 import { aiEnabled, getAdvisoryBundle } from "@/lib/advisory/load";
 import { prisma } from "@/lib/db";
 import { money, pct } from "@/lib/format";
@@ -12,10 +14,15 @@ import type { Severity } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const SEV_TONE: Record<Severity, "crimson" | "amber" | "sky" | "mist" | "gold"> = { critical: "crimson", high: "crimson", medium: "amber", low: "sky", info: "mist" };
+const LIGHT: Record<Light, { dot: string; text: string }> = {
+  good: { dot: "bg-emerald", text: "text-emerald" },
+  watch: { dot: "bg-amber", text: "text-amber" },
+  act: { dot: "bg-crimson", text: "text-crimson" },
+};
 const ACTION_TONE: Record<ActionKind, "gold" | "sky" | "emerald" | "amber"> = { REBALANCE: "gold", HEDGE: "sky", WATCHLIST: "emerald", TAX: "amber" };
 
 export default async function AdvisoryPage() {
-  const [{ snapshot, memo, risk, settings }, latest, history] = await Promise.all([
+  const [{ snapshot, memo, risk, settings, briefing: b }, latest, history] = await Promise.all([
     getAdvisoryBundle(),
     prisma.advisoryMemo.findFirst({ where: { source: "CLAUDE" }, orderBy: { createdAt: "desc" } }),
     prisma.advisoryMemo.count(),
@@ -28,16 +35,83 @@ export default async function AdvisoryPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Portfolio · Bulge-Bracket Advisory Desk"
+        eyebrow="Portfolio · Advisory Desk"
         title={
           <>
             Investment <span className="italic text-gold">Committee</span>
           </>
         }
-        subtitle="Three senior desks review your book: macro & allocation, concentration risk, and execution. The quant memo is computed from your positions; Claude adds a narrative memo grounded in those same numbers."
+        subtitle="A plain-English check-up of your portfolio: what's going well, what to watch, and ideas to consider. Recalculated every time you open this page."
       />
 
-      {/* Quant memo */}
+      {/* Plain-English briefing */}
+      <Card className="animate-fade-up overflow-hidden">
+        <div className="border-b border-hairline bg-gradient-to-b from-gold/[0.05] to-transparent px-6 py-6 md:px-10">
+          <div className="eyebrow text-gold/80">Your portfolio in 30 seconds · {date}</div>
+          <h2 className="display mt-3 max-w-4xl text-[30px] leading-tight">{b.oneLiner}</h2>
+        </div>
+        <div className="grid grid-cols-1 gap-px bg-hairline sm:grid-cols-2 xl:grid-cols-4">
+          {b.tiles.map((t) => (
+            <div key={t.key} className="bg-slate-card p-5">
+              <div className="flex items-center gap-2">
+                <span className={cn("h-2.5 w-2.5 rounded-full", LIGHT[t.light].dot)} />
+                <span className="eyebrow">{t.label}</span>
+              </div>
+              <div className={cn("mt-2 text-[17px] font-medium", LIGHT[t.light].text)}>{t.verdict}</div>
+              <p className="mt-1.5 text-[13px] leading-relaxed text-mist">{t.text}</p>
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-1 gap-6 border-t border-hairline p-6 md:px-10 lg:grid-cols-2">
+          <div>
+            <div className="eyebrow mb-3 flex items-center gap-2">
+              <ShieldCheck className="h-3.5 w-3.5 text-gold/80" /> What matters most
+            </div>
+            <ol className="space-y-3">
+              {b.keyPoints.map((k, i) => (
+                <li key={i} className="flex gap-3 text-[14px] leading-relaxed text-alabaster/90">
+                  <span className="num mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-gold/40 text-[11px] text-gold">{i + 1}</span>
+                  {k}
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div>
+            <div className="eyebrow mb-3 flex items-center gap-2">
+              <Lightbulb className="h-3.5 w-3.5 text-gold/80" /> Ideas to consider
+            </div>
+            <div className="space-y-3">
+              {b.ideas.map((i) => (
+                <div key={i.title} className="rounded-lg border border-hairline bg-obsidian/40 p-4">
+                  <div className="text-sm font-medium">{i.title}</div>
+                  <p className="mt-1 text-[13px] leading-relaxed text-mist">{i.text}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        <p className="border-t border-hairline px-6 py-3 text-[11px] leading-relaxed text-fog md:px-10">
+          {b.dataNote} Educational analysis of your own data — not personal financial advice. It doesn&apos;t know your goals, timeline or tax situation.
+        </p>
+      </Card>
+
+      {/* Stress tester */}
+      <Card className="animate-fade-up">
+        <CardHeader eyebrow="What if…?" icon={Gauge} title="See how your portfolio might react to big market events" />
+        <div className="p-5">
+          <StressTester positions={snapshot.positions} base={ccy} home={snapshot.secondaryCurrency} homeFx={snapshot.fx[snapshot.secondaryCurrency] ?? null} />
+        </div>
+      </Card>
+
+      {/* Detailed memo */}
+      <details className="group">
+        <summary className="card flex cursor-pointer list-none items-center justify-between px-5 py-4 hover:border-hairline-strong">
+          <span className="flex items-center gap-2 text-sm">
+            <ScrollText className="h-4 w-4 text-gold/80" /> Detailed committee memo <span className="text-fog">— the full technical analysis behind the summary</span>
+          </span>
+          <ChevronDown className="h-4 w-4 text-fog transition group-open:rotate-180" />
+        </summary>
+        <div className="mt-3">
       <Card className="animate-fade-up overflow-hidden">
         <div className="border-b border-hairline bg-gradient-to-b from-gold/[0.04] to-transparent px-6 py-6 md:px-10">
           <div className="flex flex-wrap items-start justify-between gap-4">
@@ -111,21 +185,59 @@ export default async function AdvisoryPage() {
         <p className="border-t border-hairline px-6 py-4 text-[11px] leading-relaxed text-fog">{memo.disclaimer}</p>
       </Card>
 
-      {/* Stress tester */}
-      <Card className="animate-fade-up">
-        <CardHeader eyebrow="Scenario stress-tester" icon={Gauge} title="What would this do to the book?" right={<span className="num text-xs text-fog">β {risk.equityBeta.toFixed(2)} · duration {risk.durationYears.toFixed(1)}y · non-{ccy} {pct(risk.nonBaseCurrency, { decimals: 0 })}</span>} />
-        <div className="p-5">
-          <StressTester positions={snapshot.positions} base={ccy} />
         </div>
-      </Card>
+      </details>
+
+      {/* Assumptions */}
+      <details className="group">
+        <summary className="card flex cursor-pointer list-none items-center justify-between px-5 py-4 hover:border-hairline-strong">
+          <span className="flex items-center gap-2 text-sm">
+            <SlidersHorizontal className="h-4 w-4 text-gold/80" /> Assumptions & data <span className="text-fog">— where the risk numbers come from, and edit them</span>
+          </span>
+          <span className="flex items-center gap-3">
+            <Badge tone={snapshot.riskSources.measured ? "emerald" : "mist"}>
+              {snapshot.riskSources.measured} measured · {snapshot.riskSources.assumed} estimated{snapshot.riskSources.override ? ` · ${snapshot.riskSources.override} yours` : ""}
+            </Badge>
+            <ChevronDown className="h-4 w-4 text-fog transition group-open:rotate-180" />
+          </span>
+        </summary>
+        <Card className="mt-3 pt-5">
+          <AssumptionsPanel
+            rows={snapshot.positions
+              .filter((p) => p.assetClass !== "CASH")
+              .map((p) => ({ id: p.id, ticker: p.ticker, name: p.name, weight: p.weight, vol: p.risk.vol, beta: p.risk.beta, expReturn: p.risk.expReturn, src: p.risk.src, assumed: p.risk.assumed, obs: p.risk.obs }))}
+            aiTheme={[...AI_INFRA].filter((t) => snapshot.positions.some((p) => p.ticker === t)).concat(["(+ other chip names if you buy them)"])}
+            correlationSource={risk.correlationSource}
+          />
+        </Card>
+      </details>
 
       {/* Live memo */}
       <Card className="animate-fade-up overflow-hidden">
-        <CardHeader eyebrow="AI committee · Claude" icon={Sparkles} title="Narrative IC memo" right={<span className="num text-[11px] text-fog">{history} memo{history === 1 ? "" : "s"} on file</span>} className="pb-4" />
+        <CardHeader eyebrow="AI check-up · Claude" icon={Sparkles} title="A personal note on your portfolio" right={<span className="num text-[11px] text-fog">{history} memo{history === 1 ? "" : "s"} on file</span>} className="pb-4" />
         <Suspense>
           <LiveMemo enabled={enabled} latest={latest ? { content: latest.content, createdAt: latest.createdAt.toISOString() } : null} />
         </Suspense>
       </Card>
+
+      <details className="group">
+        <summary className="card flex cursor-pointer list-none items-center justify-between px-5 py-4 hover:border-hairline-strong">
+          <span className="flex items-center gap-2 text-sm">
+            <BookOpen className="h-4 w-4 text-gold/80" /> Jargon explained
+          </span>
+          <ChevronDown className="h-4 w-4 text-fog transition group-open:rotate-180" />
+        </summary>
+        <Card className="mt-3">
+          <dl className="grid gap-x-8 gap-y-4 p-5 md:grid-cols-2">
+            {GLOSSARY.map((g) => (
+              <div key={g.term}>
+                <dt className="text-sm font-medium">{g.term}</dt>
+                <dd className="mt-0.5 text-[13px] text-mist">{g.meaning}</dd>
+              </div>
+            ))}
+          </dl>
+        </Card>
+      </details>
 
       <div className={cn("flex items-center justify-center gap-2 text-[11px] text-fog")}>
         <Landmark className="h-3 w-3" /> Educational analytics on your own data — not investment advice.

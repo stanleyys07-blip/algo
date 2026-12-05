@@ -18,6 +18,9 @@ export interface HoldingInput {
   avgCost: number;
   manualPrice: number | null;
   notes?: string | null;
+  volOverride?: number | null;
+  betaOverride?: number | null;
+  expReturnOverride?: number | null;
 }
 
 export interface PriceInput {
@@ -84,6 +87,10 @@ export interface PortfolioSnapshot {
   series: SeriesPoint[];
   /** Actual account performance reconstructed from the trade ledger. */
   account: AccountPerformance;
+  /** Measured pairwise correlations of daily returns, keyed "A|B" (A < B). Empty when prices are simulated. */
+  correlations: Record<string, number>;
+  /** How many positions use measured vs assumed risk figures. */
+  riskSources: { measured: number; assumed: number; override: number };
   benchmark: { symbol: string; label: string; source: string };
   fx: Record<string, number>;
   sources: Record<string, number>;

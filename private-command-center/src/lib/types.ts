@@ -43,8 +43,15 @@ export const ASSESSMENT_TYPE_LABEL: Record<AssessmentTypeKey, string> = {
 type AssessmentTypeKey = (typeof ASSESSMENT_TYPES)[number];
 export type AssessmentType = (typeof ASSESSMENT_TYPES)[number];
 
+export const TRACKS = ["MASTERS", "INTERNSHIP"] as const;
+export type Track = (typeof TRACKS)[number];
+
+/** Master's pipeline. */
 export const STAGES = ["RESEARCHING", "DRAFTING_SOP", "REFEREES_PENDING", "SUBMITTED", "INTERVIEW", "OFFER"] as const;
-export type Stage = (typeof STAGES)[number];
+/** Internship pipeline (spring weeks, summer analyst, off-cycle). */
+export const INTERNSHIP_STAGES = ["RESEARCHING", "APPLIED", "ONLINE_TEST", "INTERVIEW", "ASSESSMENT_CENTRE", "OFFER", "REJECTED"] as const;
+export type Stage = (typeof STAGES)[number] | (typeof INTERNSHIP_STAGES)[number];
+export const ALL_STAGES = [...new Set<string>([...STAGES, ...INTERNSHIP_STAGES])] as Stage[];
 export const STAGE_LABEL: Record<Stage, string> = {
   RESEARCHING: "Researching",
   DRAFTING_SOP: "Drafting SOP",
@@ -52,7 +59,25 @@ export const STAGE_LABEL: Record<Stage, string> = {
   SUBMITTED: "Submitted",
   INTERVIEW: "Interview",
   OFFER: "Offer",
+  APPLIED: "Applied",
+  ONLINE_TEST: "Online Tests",
+  ASSESSMENT_CENTRE: "Assessment Centre",
+  REJECTED: "Rejected",
 };
+export const stagesFor = (track: string): readonly Stage[] => (track === "INTERNSHIP" ? INTERNSHIP_STAGES : STAGES);
+
+export const DIVISIONS = [
+  "Investment Banking",
+  "Markets / Sales & Trading",
+  "Asset Management",
+  "Private Equity",
+  "Equity Research",
+  "Wealth Management",
+  "Consulting",
+  "Corporate Finance",
+  "Quant / Tech",
+  "Other",
+] as const;
 
 export const PRIORITIES = ["REACH", "TARGET", "SAFETY"] as const;
 export type Priority = (typeof PRIORITIES)[number];

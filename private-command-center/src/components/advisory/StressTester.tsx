@@ -10,15 +10,15 @@ import { money, pct } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const SLIDERS: { key: keyof Shocks; label: string; min: number; max: number; step: number; fmt: (v: number) => string }[] = [
-  { key: "equity", label: "Global equities", min: -0.5, max: 0.3, step: 0.01, fmt: (v) => pct(v, { sign: true, decimals: 0 }) },
-  { key: "tech", label: "Tech / growth (extra)", min: -0.5, max: 0.3, step: 0.01, fmt: (v) => pct(v, { sign: true, decimals: 0 }) },
-  { key: "ratesBps", label: "Rates (parallel)", min: -300, max: 300, step: 25, fmt: (v) => `${v > 0 ? "+" : ""}${v}bps` },
-  { key: "gbp", label: "GBP / USD", min: -0.2, max: 0.2, step: 0.01, fmt: (v) => pct(v, { sign: true, decimals: 0 }) },
-  { key: "otherFx", label: "EUR, JPY & other FX / USD", min: -0.2, max: 0.2, step: 0.01, fmt: (v) => pct(v, { sign: true, decimals: 0 }) },
-  { key: "crypto", label: "Digital assets", min: -0.8, max: 0.5, step: 0.05, fmt: (v) => pct(v, { sign: true, decimals: 0 }) },
+  { key: "equity", label: "Whole stock market", min: -0.5, max: 0.3, step: 0.01, fmt: (v) => pct(v, { sign: true, decimals: 0 }) },
+  { key: "tech", label: "Extra move in tech & AI stocks", min: -0.5, max: 0.3, step: 0.01, fmt: (v) => pct(v, { sign: true, decimals: 0 }) },
+  { key: "ratesBps", label: "Interest rates", min: -300, max: 300, step: 25, fmt: (v) => `${v > 0 ? "+" : ""}${v}bps` },
+  { key: "gbp", label: "British pound vs US dollar", min: -0.2, max: 0.2, step: 0.01, fmt: (v) => pct(v, { sign: true, decimals: 0 }) },
+  { key: "otherFx", label: "Other currencies vs US dollar", min: -0.2, max: 0.2, step: 0.01, fmt: (v) => pct(v, { sign: true, decimals: 0 }) },
+  { key: "crypto", label: "Crypto", min: -0.8, max: 0.5, step: 0.05, fmt: (v) => pct(v, { sign: true, decimals: 0 }) },
 ];
 
-export function StressTester({ positions, base }: { positions: Position[]; base: string }) {
+export function StressTester({ positions, base, home, homeFx }: { positions: Position[]; base: string; home?: string; homeFx?: number | null }) {
   const [shocks, setShocks] = useState<Shocks>(PRESETS[1].shocks);
   const [preset, setPreset] = useState<string | null>(PRESETS[1].id);
   const res = useMemo(() => runStress(positions, shocks, base), [positions, shocks, base]);
@@ -43,7 +43,7 @@ export function StressTester({ positions, base }: { positions: Position[]; base:
             <RotateCcw className="h-3 w-3" /> Reset
           </button>
         </div>
-        {preset && <p className="mb-4 text-xs text-fog">{PRESETS.find((p) => p.id === preset)?.blurb}</p>}
+        <p className="mb-4 text-xs text-fog">{preset ? PRESETS.find((p) => p.id === preset)?.blurb : "Drag the sliders to build your own scenario."}</p>
         <div className="space-y-4">
           {SLIDERS.map((s) => (
             <div key={s.key}>
@@ -81,6 +81,20 @@ export function StressTester({ positions, base }: { positions: Position[]; base:
             <div className="num text-[11px] text-fog">from {money(nav, base)}</div>
           </div>
         </div>
+        <p className="mt-3 text-sm leading-relaxed text-alabaster/90">
+          {Math.abs(res.total) < 0.5 ? (
+            "No meaningful impact — pick a scenario or move a slider."
+          ) : (
+            <>
+              If this happened, your portfolio would likely {res.total < 0 ? "fall" : "rise"} by about{" "}
+              <span className={res.total < 0 ? "text-crimson" : "text-emerald"}>
+                {money(Math.abs(res.total), base, { decimals: 0 })} ({pct(Math.abs(res.totalPct), { decimals: 0 })})
+              </span>
+              {home && homeFx && home !== base ? ` — roughly ${money(Math.abs(res.total) / homeFx, home, { decimals: 0 })}` : ""}.
+              {res.worst && res.total < 0 ? ` ${res.worst.ticker} would be hit hardest.` : ""}
+            </>
+          )}
+        </p>
         <div className="mt-4" style={{ height: Math.max(180, bars.length * 26) }}>
           <ResponsiveContainer>
             <BarChart data={bars} layout="vertical" margin={{ left: 0, right: 16, top: 0, bottom: 0 }}>
@@ -100,7 +114,7 @@ export function StressTester({ positions, base }: { positions: Position[]; base:
           </ResponsiveContainer>
         </div>
         <p className="mt-3 text-[11px] leading-relaxed text-fog">
-          Factor model: equity beta × market move, tech loading × growth shock, sector rate sensitivities (growth −4.5%/100bps, real estate −6%, financials +1.5%), bond duration and convexity, and FX translation into {base}. Estimates only.
+          Rough estimate: each holding&apos;s sensitivity to the market (beta), how tech-heavy it is, and how it typically reacts to interest rates and currencies. Real crashes can be worse — use it to compare scenarios, not as a forecast.
         </p>
       </div>
     </div>

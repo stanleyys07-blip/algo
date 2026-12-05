@@ -7,7 +7,7 @@ import { shortDate } from "@/lib/format";
 import { getApplications } from "@/lib/loaders";
 
 export default async function ApplicationsPage() {
-  const apps = await getApplications();
+  const apps = await getApplications("MASTERS");
   const next = nextDeadline(apps);
   const examples = apps.some((a) => a.notes?.startsWith("Example entry"));
   return (
@@ -27,7 +27,7 @@ export default async function ApplicationsPage() {
         }
       />
       <Suspense>
-        <Pipeline apps={apps} />
+        <Pipeline apps={apps} track="MASTERS" />
       </Suspense>
     </div>
   );

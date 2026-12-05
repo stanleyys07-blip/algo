@@ -86,7 +86,7 @@ export function CommandPalette() {
   useEffect(() => {
     let armed = false;
     let timer: ReturnType<typeof setTimeout>;
-    const map: Record<string, string> = { o: "/", p: "/portfolio", a: "/portfolio/advisory", t: "/portfolio/trades", g: "/academics", m: "/applications", s: "/settings" };
+    const map: Record<string, string> = { o: "/", p: "/portfolio", a: "/portfolio/advisory", t: "/portfolio/trades", g: "/academics", m: "/applications", i: "/internships", s: "/settings" };
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName) || el.isContentEditable || e.metaKey || e.ctrlKey || e.altKey) return;

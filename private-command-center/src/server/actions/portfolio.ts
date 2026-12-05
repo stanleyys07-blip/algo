@@ -134,6 +134,30 @@ function strip(t: z.infer<typeof tradeSchema>) {
   return { ticker: t.ticker, side: t.side, quantity: t.quantity, price: t.price, fees: t.fees, currency: t.currency, tradedAt: t.tradedAt, note: t.note ?? null };
 }
 
+/** Risk-model overrides; inputs in percent (vol, expected return) and plain number (beta). Blank = automatic. */
+export async function setRiskOverrides(id: string, input: { vol?: string; beta?: string; expReturn?: string }): Promise<ActionResult> {
+  try {
+    const parse = (v: string | undefined, scale: number, lo: number, hi: number, label: string) => {
+      if (v === undefined || v.trim() === "") return null;
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < lo || n > hi) throw new Error(`${label} must be between ${lo} and ${hi}`);
+      return n / scale;
+    };
+    const h = await prisma.holding.update({
+      where: { id },
+      data: {
+        volOverride: parse(input.vol, 100, 0, 300, "Volatility (%)"),
+        betaOverride: parse(input.beta, 1, -3, 5, "Beta"),
+        expReturnOverride: parse(input.expReturn, 100, -50, 100, "Expected return (%)"),
+      },
+    });
+    refresh();
+    return { ok: true, message: `Assumptions for ${h.ticker} saved` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 export async function deleteTrade(id: string): Promise<ActionResult> {
   try {
     await prisma.trade.delete({ where: { id } });

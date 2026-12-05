@@ -16,12 +16,12 @@ export interface Shocks {
 export const ZERO_SHOCKS: Shocks = { equity: 0, tech: 0, ratesBps: 0, gbp: 0, otherFx: 0, crypto: 0 };
 
 export const PRESETS: { id: string; label: string; blurb: string; shocks: Shocks }[] = [
-  { id: "rates", label: "Rates +100bps", blurb: "Hawkish repricing; long duration and growth multiples compress.", shocks: { ...ZERO_SHOCKS, ratesBps: 100, equity: -0.04 } },
-  { id: "tech", label: "Tech Drawdown −20%", blurb: "AI/mega-cap de-rating; contagion to broad beta.", shocks: { ...ZERO_SHOCKS, tech: -0.2, equity: -0.05, crypto: -0.15 } },
-  { id: "gbp", label: "GBP/USD +10%", blurb: "Sterling rally; UK-listed assets gain in USD terms.", shocks: { ...ZERO_SHOCKS, gbp: 0.1 } },
-  { id: "recession", label: "Global Recession", blurb: "Earnings recession, bull-steepening, risk-off.", shocks: { equity: -0.25, tech: -0.08, ratesBps: -125, gbp: -0.06, otherFx: -0.04, crypto: -0.4 } },
-  { id: "stagflation", label: "2022-style Stagflation", blurb: "Inflation shock: stocks and bonds fall together.", shocks: { equity: -0.18, tech: -0.15, ratesBps: 200, gbp: -0.1, otherFx: -0.08, crypto: -0.55 } },
-  { id: "riskon", label: "Risk-On Rally", blurb: "Soft landing + easing; beta and crypto lead.", shocks: { equity: 0.12, tech: 0.08, ratesBps: -50, gbp: 0.03, otherFx: 0.02, crypto: 0.3 } },
+  { id: "rates", label: "Interest rates up 1%", blurb: "Central banks raise rates. Bonds and fast-growing tech stocks usually fall the most.", shocks: { ...ZERO_SHOCKS, ratesBps: 100, equity: -0.04 } },
+  { id: "tech", label: "Tech stocks fall 20%", blurb: "Investors sour on AI and big tech. The wider market dips too.", shocks: { ...ZERO_SHOCKS, tech: -0.2, equity: -0.05, crypto: -0.15 } },
+  { id: "gbp", label: "Pound up 10% vs dollar", blurb: "Sterling strengthens. UK-listed holdings gain when converted to US dollars.", shocks: { ...ZERO_SHOCKS, gbp: 0.1 } },
+  { id: "recession", label: "Global recession", blurb: "Company profits fall, stock markets drop ~25%, interest rates are cut.", shocks: { equity: -0.25, tech: -0.08, ratesBps: -125, gbp: -0.06, otherFx: -0.04, crypto: -0.4 } },
+  { id: "stagflation", label: "Inflation shock (like 2022)", blurb: "High inflation forces rate rises: stocks and bonds fall together.", shocks: { equity: -0.18, tech: -0.15, ratesBps: 200, gbp: -0.1, otherFx: -0.08, crypto: -0.55 } },
+  { id: "riskon", label: "Strong rally", blurb: "Good economic news and rate cuts: riskier stocks lead the way up.", shocks: { equity: 0.12, tech: 0.08, ratesBps: -50, gbp: 0.03, otherFx: 0.02, crypto: 0.3 } },
 ];
 
 /** Equity return sensitivity per +100bps by sector / style (decimal). */

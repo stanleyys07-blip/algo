@@ -1,15 +1,18 @@
 // Ex-ante risk analytics on current positions: correlation model, portfolio
 // volatility, Sharpe heuristic, concentration (HHI), ETF look-through overlap.
 
+import { pairKey } from "@/lib/finance/estimate";
 import type { Position } from "@/lib/finance/portfolio";
 import { sum } from "@/lib/utils";
 
 const EQUITY_LIKE = new Set(["EQUITY", "ETF", "FUND"]);
 const GROWTH_SECTORS = new Set(["Technology", "Communication Services", "Consumer Discretionary"]);
 
-/** Heuristic pairwise correlation from asset class, sector, style, region and look-through. */
-export function correlation(a: Position, b: Position): number {
+/** Measured correlation when available, else a heuristic from asset class, sector, style, region and look-through. */
+export function correlation(a: Position, b: Position, measured?: Record<string, number>): number {
   if (a.ticker === b.ticker) return 1;
+  const m = measured?.[pairKey(a.ticker, b.ticker)];
+  if (m !== undefined) return m;
   if (a.assetClass === "CASH" || b.assetClass === "CASH") return 0;
   const ca = a.assetClass;
   const cb = b.assetClass;
@@ -81,9 +84,13 @@ export interface RiskReport {
   highCorrPairs: { a: string; b: string; rho: number; combined: number }[];
   overlaps: Exposure[];
   riskContribution: { ticker: string; weight: number; contribution: number }[];
+  /** Every pair's correlation (measured where history allows). */
+  allPairs: { a: string; b: string; rho: number }[];
+  correlationSource: "measured" | "assumed" | "mixed";
 }
 
-export function riskReport(positions: Position[], rf: number, baseCurrency = "USD"): RiskReport {
+export function riskReport(positions: Position[], rf: number, baseCurrency = "USD", measured?: Record<string, number>): RiskReport {
+  const corrOf = (a: Position, b: Position) => correlation(a, b, measured);
   const w = positions.map((p) => p.weight);
   const vols = positions.map((p) => p.risk.vol);
   const n = positions.length;
@@ -93,7 +100,7 @@ export function riskReport(positions: Position[], rf: number, baseCurrency = "US
   let variance = 0;
   for (let i = 0; i < n; i++)
     for (let j = 0; j < n; j++) {
-      const c = w[i] * w[j] * correlation(positions[i], positions[j]) * vols[i] * vols[j];
+      const c = w[i] * w[j] * corrOf(positions[i], positions[j]) * vols[i] * vols[j];
       variance += c;
       marginal[i] += c;
     }
@@ -102,9 +109,11 @@ export function riskReport(positions: Position[], rf: number, baseCurrency = "US
   const hhi = sum(w.map((x) => x * x));
 
   const pairs: RiskReport["highCorrPairs"] = [];
+  const allPairs: RiskReport["allPairs"] = [];
   for (let i = 0; i < n; i++)
     for (let j = i + 1; j < n; j++) {
-      const rho = correlation(positions[i], positions[j]);
+      const rho = corrOf(positions[i], positions[j]);
+      if (positions[i].assetClass !== "CASH" && positions[j].assetClass !== "CASH") allPairs.push({ a: positions[i].ticker, b: positions[j].ticker, rho });
       const combined = w[i] + w[j];
       if (rho >= 0.75 && w[i] >= 0.02 && w[j] >= 0.02) pairs.push({ a: positions[i].ticker, b: positions[j].ticker, rho, combined });
     }
@@ -132,6 +141,8 @@ export function riskReport(positions: Position[], rf: number, baseCurrency = "US
     cashWeight: sum(positions.filter((p) => p.assetClass === "CASH").map((p) => p.weight)),
     maxSector: { name: maxSector[0], weight: maxSector[1] },
     highCorrPairs: pairs.slice(0, 6),
+    allPairs,
+    correlationSource: !measured || !Object.keys(measured).length ? "assumed" : allPairs.every((p) => measured[pairKey(p.a, p.b)] !== undefined) ? "measured" : "mixed",
     overlaps: lookThroughExposure(positions).filter((e) => e.direct > 0 && e.viaFunds > 0.002),
     riskContribution: positions
       .map((p, i) => ({ ticker: p.ticker, weight: p.weight, contribution: variance ? marginal[i] / variance : 0 }))

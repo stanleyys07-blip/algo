@@ -29,13 +29,18 @@ export async function getModules(): Promise<ModuleLite[]> {
   }));
 }
 
-export async function getApplications(): Promise<ApplicationLite[]> {
+export async function getApplications(track?: "MASTERS" | "INTERNSHIP"): Promise<ApplicationLite[]> {
   const rows = await prisma.application.findMany({
+    where: track ? { track } : undefined,
     include: { checklist: { orderBy: { sortOrder: "asc" } } },
     orderBy: { deadline: "asc" },
   });
   return rows.map((a) => ({
     id: a.id,
+    track: a.track,
+    division: a.division,
+    compensation: a.compensation,
+    referral: a.referral,
     university: a.university,
     program: a.program,
     country: a.country,

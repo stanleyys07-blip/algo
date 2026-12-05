@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { prisma } from "@/lib/db";
-import { CHECKLIST_CATEGORIES, CHECKLIST_STATUSES, PRIORITIES, SCHOLARSHIP_STATUSES, STAGES } from "@/lib/types";
+import { ALL_STAGES, CHECKLIST_CATEGORIES, CHECKLIST_STATUSES, PRIORITIES, SCHOLARSHIP_STATUSES, stagesFor, TRACKS } from "@/lib/types";
 import type { ActionResult } from "@/server/actions/portfolio";
 
 const optStr = z.preprocess((v) => (v === "" ? null : v), z.string().trim().max(500).nullable().optional());
@@ -21,19 +21,23 @@ function fail(e: unknown): ActionResult {
 }
 
 const appSchema = z.object({
+  track: z.enum(TRACKS).default("MASTERS"),
+  division: optStr,
+  compensation: optNum,
+  referral: optStr,
   university: z.string().trim().min(1).max(120),
   program: z.string().trim().min(1).max(160),
   country: z.string().trim().min(1).max(60),
   city: optStr,
   intake: z.string().trim().min(1).max(40),
-  stage: z.enum(STAGES),
+  stage: z.enum(ALL_STAGES as [string, ...string[]]),
   priority: z.enum(PRIORITIES),
   deadline: z.coerce.date(),
   scholarshipDeadline: optDate,
   scholarshipName: optStr,
-  scholarshipStatus: z.enum(SCHOLARSHIP_STATUSES),
+  scholarshipStatus: z.enum(SCHOLARSHIP_STATUSES).default("NONE"),
   tuition: optNum,
-  tuitionCurrency: z.string().trim().length(3).transform((s) => s.toUpperCase()),
+  tuitionCurrency: z.string().trim().length(3).transform((s) => s.toUpperCase()).default("GBP"),
   portalUrl: optStr,
   notes: optStr,
 });
@@ -47,14 +51,24 @@ const DEFAULT_CHECKLIST = [
   { category: "REFEREE", label: "Referee 2" },
 ];
 
+const INTERNSHIP_CHECKLIST = [
+  { category: "DOCUMENT", label: "CV (1 page, tailored)" },
+  { category: "DOCUMENT", label: "Cover letter / motivation answers" },
+  { category: "TEST", label: "Online tests (numerical / situational)" },
+  { category: "TEST", label: "Video interview (e.g. HireVue)" },
+  { category: "OTHER", label: "Networking / referral" },
+  { category: "OTHER", label: "Technical prep (accounting, valuation, markets)" },
+];
+
 export async function upsertApplication(id: string | null, input: unknown): Promise<ActionResult> {
   try {
     const data = appSchema.parse(input);
+    if (!stagesFor(data.track).includes(data.stage as never)) throw new Error(`Stage ${data.stage} is not valid for ${data.track.toLowerCase()} applications`);
     if (id) await prisma.application.update({ where: { id }, data });
-    else
-      await prisma.application.create({
-        data: { ...data, checklist: { create: DEFAULT_CHECKLIST.map((c, i) => ({ ...c, sortOrder: i })) } },
-      });
+    else {
+      const list = data.track === "INTERNSHIP" ? INTERNSHIP_CHECKLIST : DEFAULT_CHECKLIST;
+      await prisma.application.create({ data: { ...data, checklist: { create: list.map((c, i) => ({ ...c, sortOrder: i })) } } });
+    }
     return done(`${data.university} saved`);
   } catch (e) {
     return fail(e);
@@ -63,8 +77,9 @@ export async function upsertApplication(id: string | null, input: unknown): Prom
 
 export async function moveStage(id: string, stage: string): Promise<ActionResult> {
   try {
-    const s = z.enum(STAGES).parse(stage);
-    await prisma.application.update({ where: { id }, data: { stage: s } });
+    const app = await prisma.application.findUniqueOrThrow({ where: { id }, select: { track: true } });
+    if (!stagesFor(app.track).includes(stage as never)) throw new Error(`Invalid stage ${stage}`);
+    await prisma.application.update({ where: { id }, data: { stage } });
     return done();
   } catch (e) {
     return fail(e);
@@ -118,6 +133,20 @@ export async function deleteChecklistItem(id: string): Promise<ActionResult> {
   try {
     await prisma.checklistItem.delete({ where: { id } });
     return done();
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** Adds clearly-labelled example internships so the tracker isn't empty on first visit. */
+export async function addExampleInternships(): Promise<ActionResult> {
+  try {
+    const { sampleInternships } = await import("@/lib/applications/examples");
+    for (const a of sampleInternships(new Date())) {
+      const { checklist, ...rest } = a;
+      await prisma.application.create({ data: { ...rest, checklist: { create: checklist.map((c, i) => ({ ...c, sortOrder: i })) } } });
+    }
+    return done("Added example internships — edit or delete them freely");
   } catch (e) {
     return fail(e);
   }

@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpenCheck, Briefcase, CandlestickChart, GraduationCap, LayoutDashboard, Landmark, ScrollText, Settings2 } from "lucide-react";
+import { BookOpenCheck, Briefcase, BriefcaseBusiness, CandlestickChart, GraduationCap, LayoutDashboard, Landmark, ScrollText, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -14,8 +14,9 @@ const NAV = [
   { href: "/portfolio/trades", label: "Trade Ledger", icon: CandlestickChart, key: "G T" },
   { section: "Academics" },
   { href: "/academics", label: "Grade Tracker", icon: BookOpenCheck, key: "G G" },
-  { section: "Master's" },
-  { href: "/applications", label: "Applications", icon: GraduationCap, key: "G M" },
+  { section: "Careers" },
+  { href: "/applications", label: "Master's Applications", icon: GraduationCap, key: "G M" },
+  { href: "/internships", label: "Internships", icon: BriefcaseBusiness, key: "G I" },
   { section: "System" },
   { href: "/settings", label: "Settings & Backup", icon: Settings2, key: "G S" },
 ] as const;

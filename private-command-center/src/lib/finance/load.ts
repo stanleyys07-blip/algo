@@ -2,6 +2,7 @@
 import "server-only";
 
 import { getSettings, prisma } from "@/lib/db";
+import { estimateRisk } from "@/lib/finance/estimate";
 import { buildAccountPerformance } from "@/lib/finance/performance";
 import { allocation, buildPositions, buildSeries, type PortfolioSnapshot, type PriceInput } from "@/lib/finance/portfolio";
 import { BENCHMARKS } from "@/lib/market/reference";
@@ -55,6 +56,31 @@ export async function getPortfolioSnapshot(opts: { force?: boolean } = {}): Prom
     if (q) fxHistories.set(c, q.history);
   }
   const benchQ = quotes.get(bench.symbol);
+
+  // Measure volatility / beta / correlations from real (non-simulated) history only.
+  const isReal = (src?: string) => src === "yahoo" || src === "cache";
+  const realHist = new Map<string, [number, number][]>();
+  for (const h of tradable) {
+    const q = quotes.get(h.ticker);
+    if (q && isReal(q.source)) realHist.set(h.ticker, q.history);
+  }
+  const est = estimateRisk(realHist, isReal(benchQ?.source) ? benchQ!.history : null);
+  const byTicker = new Map(holdings.map((h) => [h.ticker, h]));
+  const riskSources = { measured: 0, assumed: 0, override: 0 };
+  for (const p of positions) {
+    if (p.assetClass === "CASH") continue;
+    const h = byTicker.get(p.ticker);
+    const m = est.byTicker.get(p.ticker);
+    const r = p.risk;
+    if (h?.volOverride != null) (r.vol = h.volOverride), (r.src.vol = "override");
+    else if (m) (r.vol = m.vol), (r.src.vol = "measured");
+    if (h?.betaOverride != null) (r.beta = h.betaOverride), (r.src.beta = "override");
+    else if (m?.beta != null) (r.beta = m.beta), (r.src.beta = "measured");
+    if (h?.expReturnOverride != null) (r.expReturn = h.expReturnOverride), (r.src.expReturn = "override");
+    if (m) r.obs = m.obs;
+    const srcs = [r.src.vol, r.src.beta];
+    riskSources[srcs.includes("override") ? "override" : srcs.includes("measured") ? "measured" : "assumed"]++;
+  }
   const series = buildSeries(positions, histories, fxHistories, benchQ?.history ?? []);
   const account = buildAccountPerformance({
     trades: allTrades.map((t) => ({ ticker: t.ticker, side: t.side, quantity: t.quantity, price: t.price, fees: t.fees, currency: t.currency, tradedAt: t.tradedAt.toISOString() })),
@@ -93,6 +119,8 @@ export async function getPortfolioSnapshot(opts: { force?: boolean } = {}): Prom
     allocation: allocation(positions),
     series,
     account,
+    correlations: Object.fromEntries(est.corr),
+    riskSources,
     benchmark: { symbol: bench.symbol, label: bench.label, source: benchQ?.source ?? "mock" },
     fx,
     sources,
