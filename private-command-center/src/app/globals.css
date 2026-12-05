@@ -1,0 +1,141 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource/instrument-serif/400.css";
+@import "@fontsource/instrument-serif/400-italic.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+  html {
+    background: #0b0d10;
+  }
+  body {
+    @apply bg-obsidian font-sans text-alabaster antialiased;
+    font-feature-settings: "cv11", "ss01", "ss03";
+    background-image:
+      radial-gradient(1200px 600px at 85% -10%, rgba(201, 169, 110, 0.06), transparent 60%),
+      radial-gradient(900px 500px at -10% 110%, rgba(111, 159, 216, 0.035), transparent 60%);
+    background-attachment: fixed;
+  }
+  ::selection {
+    background: rgba(201, 169, 110, 0.3);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #2a3340 transparent;
+  }
+  input[type="number"]::-webkit-inner-spin-button {
+    opacity: 0.3;
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator,
+  input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+    filter: invert(0.7);
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border border-hairline bg-slate-card shadow-card;
+  }
+  .card-hover {
+    @apply transition-colors duration-200 hover:border-hairline-strong;
+  }
+  .eyebrow {
+    @apply text-2xs font-medium uppercase tracking-[0.18em] text-fog;
+  }
+  .display {
+    @apply font-serif font-normal tracking-[-0.01em] text-alabaster;
+  }
+  .num {
+    @apply font-mono tabular-nums tracking-tight;
+  }
+  .hairline-t {
+    @apply border-t border-hairline;
+  }
+  .field {
+    @apply h-9 w-full rounded-lg border border-hairline bg-obsidian/60 px-3 text-sm text-alabaster placeholder:text-fog
+      outline-none transition focus:border-gold/60 focus:ring-2 focus:ring-gold/15;
+  }
+  .label {
+    @apply mb-1.5 block text-2xs font-medium uppercase tracking-[0.14em] text-mist;
+  }
+  .btn {
+    @apply inline-flex h-9 select-none items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-medium
+      transition duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50;
+  }
+  .btn-gold {
+    @apply btn bg-gold text-obsidian hover:bg-gold-bright;
+  }
+  .btn-ghost {
+    @apply btn border border-hairline bg-transparent text-alabaster hover:border-hairline-strong hover:bg-slate-hover;
+  }
+  .btn-quiet {
+    @apply btn px-2 text-mist hover:bg-slate-hover hover:text-alabaster;
+  }
+  .kbd {
+    @apply inline-flex h-5 min-w-5 items-center justify-center rounded border border-hairline-strong bg-slate-raised px-1 font-mono text-[10px] text-mist;
+  }
+  .table-head {
+    @apply border-b border-hairline text-left text-2xs font-medium uppercase tracking-[0.14em] text-fog;
+  }
+  .row {
+    @apply border-b border-hairline/70 transition-colors last:border-0 hover:bg-slate-hover/60;
+  }
+  .gold-rule {
+    background: linear-gradient(90deg, transparent, rgba(201, 169, 110, 0.5), transparent);
+    height: 1px;
+  }
+  .skeleton {
+    @apply animate-shimmer rounded bg-[length:800px_100%];
+    background-image: linear-gradient(90deg, #171c23 0%, #1f2630 50%, #171c23 100%);
+  }
+}
+
+/* Memo typography (markdown) */
+.memo {
+  @apply text-[15px] leading-7 text-alabaster/90;
+}
+.memo h1 {
+  @apply display mb-4 mt-2 text-4xl;
+}
+.memo h2 {
+  @apply display mb-3 mt-8 border-t border-hairline pt-6 text-2xl text-gold;
+}
+.memo h3 {
+  @apply mb-2 mt-5 text-sm font-semibold uppercase tracking-[0.12em] text-alabaster;
+}
+.memo p {
+  @apply my-3;
+}
+.memo ul {
+  @apply my-3 list-disc space-y-1.5 pl-5 marker:text-gold/70;
+}
+.memo ol {
+  @apply my-3 list-decimal space-y-1.5 pl-5 marker:text-gold/70;
+}
+.memo strong {
+  @apply font-semibold text-alabaster;
+}
+.memo em {
+  @apply text-mist;
+}
+.memo blockquote {
+  @apply my-4 border-l-2 border-gold/50 pl-4 text-mist;
+}
+.memo table {
+  @apply my-4 w-full border-collapse text-sm;
+}
+.memo th {
+  @apply border-b border-hairline-strong px-3 py-2 text-left text-2xs font-medium uppercase tracking-[0.12em] text-fog;
+}
+.memo td {
+  @apply border-b border-hairline px-3 py-2 align-top;
+}
+.memo code {
+  @apply rounded bg-slate-raised px-1 py-0.5 font-mono text-[13px] text-gold-bright;
+}
