@@ -96,6 +96,11 @@
   }
 }
 
+@keyframes tape {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
 /* Memo typography (markdown) */
 .memo {
   @apply text-[15px] leading-7 text-alabaster/90;

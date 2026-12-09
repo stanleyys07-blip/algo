@@ -166,3 +166,13 @@ model FocusTask {
   forDate   DateTime
   createdAt DateTime @default(now())
 }
+
+// ─────────────────────────── Research desk ───────────────────────────
+
+/// Cached research payloads (fundamentals, analyst data, news) per symbol.
+model ResearchCache {
+  key       String   @id // e.g. "summary:META", "news:META"
+  payload   String // JSON
+  source    String // yahoo | fixture
+  fetchedAt DateTime @default(now())
+}

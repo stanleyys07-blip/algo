@@ -72,6 +72,16 @@ Prices come from a chain of sources. The app tries **Yahoo Finance** first (dela
 - The **live Claude memo** (`/api/advisory`) streams a narrative memo from Claude (`claude-opus-5-5`, adaptive thinking, server-side refusal fallback). The prompt passes the computed metrics as JSON and instructs the model to treat them as its *only* source of numbers. Memos are saved to the database.
 - Every memo carries a disclaimer. This is educational analysis of your own data, not investment advice.
 
+### Morning Desk (`src/lib/research`)
+A terminal-style research page for your holdings, built from Yahoo Finance research data (free, no key; uses the same cookie and crumb handshake as yfinance). It includes:
+- **Ticker tape** and **holdings monitor:** price, change, weight, market cap, forward P/E, 52-week range, consensus rating, mean target, upside, next earnings date, and your P&L.
+- **Security detail:** price chart with your cost and the average target marked, valuation stats, analyst rating split, the low/mean/high target range, EPS and revenue estimates, and recent upgrades and downgrades.
+- **News feed** across all holdings, plus a **catalyst calendar** of earnings and ex-dividend dates for the next 60 days.
+- **Street projections:** what the portfolio would be worth at analysts' low, average and high targets.
+- **Offline morning brief** (rules-based), plus an optional **AI morning note**: Claude with web search pulls the last 24–48h of news and macro events, and the note includes sources.
+
+Research is cached for 6h and news for 30 min. When Yahoo is unreachable, the page falls back to the last saved copy and otherwise shows empty states. For offline development, `RESEARCH_FIXTURE_FILE` can point to a JSON file of Yahoo-shaped responses.
+
 ### Monthly Investing Plan (`src/lib/plan`)
 Holdings are sorted into groups with target shares: Core index fund 30%, Big tech 25%, AI chips 25%, Payments & other 15%, Cash 5%. All of them are editable, and you can move any holding to another group. Each month's budget goes only to groups below target, split by how far below they are; groups above target are paused and nothing is sold. Buys recorded this month count toward the budget automatically, and **Record buy** pre-fills the trade form. A projection shows how many months it takes to reach target at your budget, assuming flat prices.
 

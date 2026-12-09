@@ -9,7 +9,36 @@ import remarkGfm from "remark-gfm";
 import { Badge } from "@/components/ui/primitives";
 import { cn } from "@/lib/utils";
 
-export function LiveMemo({ enabled, latest }: { enabled: boolean; latest: { content: string; createdAt: string } | null }) {
+export interface MemoCopy {
+  button: string;
+  again: string;
+  working: string;
+  emptyTitle: string;
+  emptyText: string;
+  offTitle: string;
+}
+
+const DEFAULT_COPY: MemoCopy = {
+  button: "Write my check-up",
+  again: "Write a fresh check-up",
+  working: "{copy.working}",
+  emptyTitle: "No AI check-up yet.",
+  emptyText:
+    "Claude reads your numbers (holdings, performance, risk and what-if results) and writes a short plain-English check-up — what's going well, what to watch, and ideas to consider. It only uses your data.",
+  offTitle: "AI check-ups are off.",
+};
+
+export function LiveMemo({
+  enabled,
+  latest,
+  endpoint = "/api/advisory",
+  copy = DEFAULT_COPY,
+}: {
+  enabled: boolean;
+  latest: { content: string; createdAt: string } | null;
+  endpoint?: string;
+  copy?: MemoCopy;
+}) {
   const [text, setText] = useState<string>(latest?.content ?? "");
   const [status, setStatus] = useState<"idle" | "streaming" | "error">("idle");
   const [stamp, setStamp] = useState<string | null>(latest?.createdAt ?? null);
@@ -24,7 +53,7 @@ export function LiveMemo({ enabled, latest }: { enabled: boolean; latest: { cont
     setText("");
     setStatus("streaming");
     try {
-      const res = await fetch("/api/advisory", { method: "POST", signal: ctrl.signal });
+      const res = await fetch(endpoint, { method: "POST", signal: ctrl.signal });
       if (!res.ok || !res.body) {
         const j = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
         setText(`> ${j.error}`);
@@ -47,7 +76,7 @@ export function LiveMemo({ enabled, latest }: { enabled: boolean; latest: { cont
         setStatus("error");
       } else setStatus("idle");
     }
-  }, [router]);
+  }, [router, endpoint]);
 
   useEffect(() => {
     if (enabled && params.get("run") === "1") run();
@@ -74,7 +103,7 @@ export function LiveMemo({ enabled, latest }: { enabled: boolean; latest: { cont
           </button>
         ) : (
           <button className="btn-gold h-8 text-xs" onClick={run} disabled={!enabled} title={enabled ? "" : "Add ANTHROPIC_API_KEY to .env to enable"}>
-            <Sparkles className="h-3.5 w-3.5" /> {text ? "Write a fresh check-up" : "Write my check-up"}
+            <Sparkles className="h-3.5 w-3.5" /> {text ? copy.again : copy.button}
           </button>
         )}
       </div>
@@ -86,13 +115,13 @@ export function LiveMemo({ enabled, latest }: { enabled: boolean; latest: { cont
           </article>
         ) : (
           <div className="mx-auto max-w-md text-center">
-            <div className="display text-2xl">{enabled ? "No AI check-up yet." : "AI check-ups are off."}</div>
+            <div className="display text-2xl">{enabled ? copy.emptyTitle : copy.offTitle}</div>
             <p className="mt-2 text-sm text-mist">
               {enabled ? (
-                "Claude reads your numbers (holdings, performance, risk and what-if results) and writes a short plain-English check-up — what\'s going well, what to watch, and ideas to consider. It only uses your data."
+                copy.emptyText
               ) : (
                 <>
-                  Add <code className="num text-gold">ANTHROPIC_API_KEY</code> to <code className="num text-gold">.env</code> and restart to enable live Claude memos. The quant memo above is always available offline.
+                  Add <code className="num text-gold">ANTHROPIC_API_KEY</code> to <code className="num text-gold">.env</code> and restart to enable live Claude memos. The offline analysis on this page is always available.
                 </>
               )}
             </p>
