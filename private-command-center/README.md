@@ -82,6 +82,9 @@ A terminal-style research page for your holdings, built from Yahoo Finance resea
 
 Research is cached for 6h and news for 30 min. When Yahoo is unreachable, the page falls back to the last saved copy and otherwise shows empty states. For offline development, `RESEARCH_FIXTURE_FILE` can point to a JSON file of Yahoo-shaped responses.
 
+### Privacy View (`/portfolio/share`)
+Performance and holdings in **percentages only**: a leaderboard and chart against SPY, QQQ and VT (1M / 3M / YTD / 1Y / since start, time-weighted), each holding's % size and return since bought, sector mix, and monthly returns. The data is stripped of every amount, share count, price and cost on the server, so it's safe to screen-share. **Download snapshot** saves a single self-contained HTML file with the same content to send to friends.
+
 ### Monthly Investing Plan (`src/lib/plan`)
 Holdings are sorted into groups with target shares: Core index fund 30%, Big tech 25%, AI chips 25%, Payments & other 15%, Cash 5%. All of them are editable, and you can move any holding to another group. Each month's budget goes only to groups below target, split by how far below they are; groups above target are paused and nothing is sold. Buys recorded this month count toward the budget automatically, and **Record buy** pre-fills the trade form. A projection shows how many months it takes to reach target at your budget, assuming flat prices.
 
