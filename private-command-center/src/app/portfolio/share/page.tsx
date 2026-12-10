@@ -1,20 +1,16 @@
 import { ShareView } from "@/components/share/ShareView";
-import { PageHeader } from "@/components/ui/primitives";
 import { getShareData } from "@/lib/share/load";
 
 export default async function SharePage() {
   const d = await getShareData();
   return (
-    <div>
-      <PageHeader
-        eyebrow="Portfolio · Privacy view"
-        title={
-          <>
-            {d.owner}&apos;s <span className="italic text-gold">Performance</span>
-          </>
-        }
-        subtitle="How the portfolio is doing against popular ETFs, and what it holds — shown only in percentages, so you can show it to anyone."
-      />
+    <div className="pt-2">
+      <header className="mx-auto mb-6 max-w-5xl animate-fade-up">
+        <div className="eyebrow">Privacy view</div>
+        <h1 className="display mt-2 text-4xl">
+          {d.owner}&apos;s <span className="italic text-gold">Portfolio</span>
+        </h1>
+      </header>
       <ShareView d={d} />
     </div>
   );
