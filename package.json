@@ -1,0 +1,13 @@
+{
+  "name": "algo",
+  "private": true,
+  "description": "Shortcuts so the Command Center can be run from the repository root.",
+  "scripts": {
+    "dev": "npm --prefix private-command-center run dev",
+    "build": "npm --prefix private-command-center run build",
+    "start": "npm --prefix private-command-center run start",
+    "setup": "npm --prefix private-command-center install && npm --prefix private-command-center run setup",
+    "db:push": "npm --prefix private-command-center run db:push",
+    "update": "git pull && npm --prefix private-command-center install && cd private-command-center && npx prisma db push"
+  }
+}
