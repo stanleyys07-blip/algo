@@ -69,6 +69,16 @@ export function diffPassages(latest: Passage[], prior: Passage[], limit = 40): {
   });
 
   found.sort((a, b) => b.score - a.score);
-  const candidates = found.slice(0, limit).map(({ kind, latest, prior }, i) => ({ id: `change-${i + 1}`, kind, latest, prior }));
-  return { candidates, total: found.length };
+  // Filings repeat themselves: keep one copy of the same new (or dropped) wording.
+  const seen = { latest: new Set<string>(), prior: new Set<string>() };
+  const distinct = found.filter(({ latest, prior }) => {
+    const passage = (latest ?? prior)!;
+    const other = latest ? beforeAll : nowAll;
+    const fresh = [...shingles(passage.text)].filter((s) => !other.has(s));
+    const repeated = fresh.filter((s) => seen[passage.year].has(s)).length / fresh.length > 0.7;
+    if (!repeated) fresh.forEach((s) => seen[passage.year].add(s));
+    return !repeated;
+  });
+  const candidates = distinct.slice(0, limit).map(({ kind, latest, prior }, i) => ({ id: `change-${i + 1}`, kind, latest, prior }));
+  return { candidates, total: distinct.length };
 }

@@ -58,7 +58,7 @@ describe("filing parser", () => {
   it("removes a subtotal that repeats its parts", () => {
     const part = (m: string, value: number) => ({ tag: "Revenues", unit: "USD", start: "2025-01-01", end: "2025-12-31", value, dims: { "srt:ProductOrServiceAxis": m } });
     const split = revenueSplit([part("us-gaap:ProductMember", 80), part("x:PhoneMember", 50), part("x:LaptopMember", 30), part("us-gaap:ServiceMember", 20)], 100, "2025-12-31");
-    expect(split?.map((p) => p.label)).toEqual(["Phone", "Laptop", "Service"]);
+    expect(split?.map((p) => p.label)).toEqual(["Phone", "Laptop", "Services"]);
   });
 
   it("parses number formats", () => {
@@ -99,6 +99,18 @@ describe("diffPassages", () => {
       expect.arrayContaining([["added", "latest-1A-1", undefined], ["reworded", "latest-1A-2", "prior-1A-3"]]),
     );
     expect(candidates).toHaveLength(2);
+  });
+
+  it("reports wording that the filing repeats only once", () => {
+    const { total } = diffPassages([p("latest", 1, same), p("latest", 2, added), p("latest", 3, added)], [p("prior", 1, same)]);
+    expect(total).toBe(1);
+  });
+
+  it("catches one new sentence slipped into a long paragraph", () => {
+    const filler = Array.from({ length: 150 }, (_, i) => "abcdefghij"[i % 10] + "klmnopqrst"[Math.floor(i / 10) % 10] + "uvwxyz"[i % 6]).join(" ");
+    const slipped = `${filler} Our largest lender may now demand full repayment at any time without notice.`;
+    const { candidates } = diffPassages([p("latest", 1, slipped)], [p("prior", 1, filler)]);
+    expect(candidates.map((c) => c.kind)).toEqual(["reworded"]);
   });
 
   it("finds removals and reports the full count when limited", () => {

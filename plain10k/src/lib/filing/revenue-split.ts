@@ -5,6 +5,7 @@ import { FLOW_TAGS } from "@/lib/xbrl/tags";
 /** "us-gaap:IPhoneMember" -> "iPhone", "aapl:WearablesHomeandAccessoriesMember" -> "Wearables Home and Accessories". */
 export function memberLabel(member: string): string {
   const name = member.split(":").at(-1)!.replace(/(Segment)?Member$/, "");
+  if (name === "Product" || name === "Service") return `${name}s`; // the standard tags are singular
   return name
     .replace(/(?<!Br|Dem|Isl|Thail|Finl)and(?=[A-Z])/g, " And ")
     .replace(/^I(?=(Phone|Pad|Cloud|Tunes)(?![a-z]))/, "i")

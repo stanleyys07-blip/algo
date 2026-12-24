@@ -65,6 +65,10 @@ export function scoreDebt(i: ScoreInput): DebtScore {
   if (netDebt > 0 && i.operatingCashFlow <= 0) return { level: "High", rule: "It owes more than its cash, and day-to-day operations are not bringing cash in." };
   if (netDebt > 5 * i.operatingCashFlow && netDebt > 0) return { level: "High", rule: "Debt left after using all its cash is more than 5 years of operating cash flow." };
   if (monthsOfCash <= 24) return { level: "Moderate", rule: "It is spending more than it brings in, and its cash covers 12 to 24 months of that." };
+  // Cash cannot both repay the debt and fund the losses, so count what is left after the debt.
+  if (burning && (-netDebt / -i.freeCashFlow!) * 12 <= 24) {
+    return { level: "Moderate", rule: "It is spending more than it brings in. If it repaid its debt, the cash left would cover 24 months of that or less." };
+  }
   if (netDebt > 0 && netDebt >= 2.5 * i.operatingCashFlow) return { level: "Moderate", rule: "Debt left after using all its cash is 2.5 to 5 years of operating cash flow." };
   if (netDebt <= 0) return { level: "Low", rule: "Its cash is enough to cover all its debt." };
   return { level: "Low", rule: "Debt left after using all its cash is less than 2.5 years of operating cash flow." };

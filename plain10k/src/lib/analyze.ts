@@ -166,8 +166,9 @@ async function buildCard(input: Inputs, progress: Progress): Promise<HealthCard>
 
   progress("Writing the plain-English version. This is the slow part…");
   const facts = buildFactSheet(financials, derived);
-  // Banks: the free cash flow figures exist but would mislead, so Claude never sees them.
-  if (financialCompany) for (const key of Object.keys(facts)) if (/^(freeCashFlow|netDebt)/.test(key)) delete facts[key];
+  // Banks: customers' money flows through these figures, so Claude never sees them.
+  const misleading = /^(freeCashFlow|operatingCashFlow|capex|netDebt|totalDebt|liquidCash|cash|shortTermInvestments)\./;
+  if (financialCompany) for (const key of Object.keys(facts)) if (misleading.test(key)) delete facts[key];
   const checker = makeChecker({
     company: input.company,
     facts,

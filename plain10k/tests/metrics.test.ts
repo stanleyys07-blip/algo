@@ -62,6 +62,7 @@ describe("scoreDebt", () => {
     ["exactly 12 months of cash", { debt: 0, liquidCash: 12, freeCashFlow: -12 }, "Moderate"],
     ["exactly 24 months of cash", { debt: 0, liquidCash: 24, freeCashFlow: -12 }, "Moderate"],
     ["25 months of cash", { debt: 0, liquidCash: 25, freeCashFlow: -12 }, "Low"],
+    ["25 months of cash, but most of it owed (Rivian's shape)", { debt: 44, liquidCash: 61, operatingCashFlow: -8, freeCashFlow: -25 }, "Moderate"],
     ["net debt and no operating cash", { operatingCashFlow: 0, freeCashFlow: null }, "High"],
     ["no debt, no cash flow", { debt: 0, operatingCashFlow: 0, freeCashFlow: 0 }, "Low"],
     ["missing debt", { debt: null }, "Not scored"],

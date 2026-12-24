@@ -52,8 +52,10 @@ Checked against live Apple and Costco data: both latest 10-Ks carry the needed t
 |---|---|
 | Not scored | Bank or insurer, or debt, cash or operating cash flow missing |
 | High | Free cash flow negative and cash covers under 12 months of it; **or** net debt above zero with operating cash flow at or below zero; **or** net debt over 5x operating cash flow |
-| Moderate | Free cash flow negative and cash covers 12 to 24 months; **or** net debt 2.5x to 5x operating cash flow |
+| Moderate | Free cash flow negative and cash covers 12 to 24 months; **or** free cash flow negative and cash left after repaying all debt covers 24 months or less; **or** net debt 2.5x to 5x operating cash flow |
 | Low | Everything else |
+
+The cash-after-debt rule was added after testing on real filings: Rivian first scored Low because its cash exceeded its debt, though it was spending about $2.5 billion a year more than it brought in.
 
 These cut-offs are editorial choices, not an industry standard. The card shows the rule that fired.
 
