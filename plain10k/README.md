@@ -4,7 +4,16 @@ Type a US stock ticker and get a plain-English Business Health Card built from t
 
 For education and research. Not investment advice.
 
-## Set up
+## Use it free, in a Claude Code chat
+
+Open this repository in a Claude Code session, attach a 10-K (and last year's, to see what changed), and ask for a Plain10K card. Claude writes the explanations as part of the chat, so no API key is needed. The same code does the arithmetic and checks every quote, and you get the card as one HTML file.
+
+Use the HTML filing from sec.gov where you can. PDFs carry no tagged figures, so their cards have no numbers.
+
+## Run the web app
+
+The app looks companies up by ticker. Its explanations need an API key, which is billed separately.
+
 
 Needs Node.js 22 or later.
 

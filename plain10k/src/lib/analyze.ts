@@ -9,7 +9,7 @@ import { revenueSplit } from "@/lib/filing/revenue-split";
 import { buildPassages } from "@/lib/filing/sections";
 import { askChecked, explainFailure } from "@/lib/llm/client";
 import { findingsTask, overviewTask, PROMPT_VERSION, renderPassages } from "@/lib/llm/prompts";
-import { FindingsSchema, OverviewSchema } from "@/lib/llm/schema";
+import { FindingsSchema, OverviewSchema, type Findings, type Overview } from "@/lib/llm/schema";
 import { checkFindings, checkOverview, makeChecker } from "@/lib/llm/validate";
 import { buildFactSheet } from "@/lib/metrics/format";
 import { derive, scoreDebt } from "@/lib/metrics/metrics";
@@ -105,8 +105,11 @@ export async function analyzeUpload(latest: UploadedFile, prior: UploadedFile | 
   const id = `upload-${hash}`;
   const cached = await readCard(id);
   if (cached) return cached;
-
   progress("Reading your file…");
+  return buildCard(await readUpload(id, latest, prior), progress);
+}
+
+export async function readUpload(id: string, latest: UploadedFile, prior: UploadedFile | null): Promise<Inputs> {
   const read = async (file: UploadedFile): Promise<ParsedFiling> => {
     if (Buffer.from(file.data.subarray(0, 5)).toString() === "%PDF-") {
       return { blocks: await parseFilingPdf(file.data), facts: [], companyName: null, form: null };
@@ -120,9 +123,8 @@ export async function analyzeUpload(latest: UploadedFile, prior: UploadedFile | 
   const end = inferPeriodEnd(parsedLatest.facts);
   const priorEnd = parsedPrior && inferPeriodEnd(parsedPrior.facts);
   if (end && priorEnd && priorEnd >= end) throw new UserError("Those two filings look swapped. Put the newer one first.");
-  return buildCard(
-    {
-      id,
+  return {
+    id,
       company: parsedLatest.companyName ?? latest.name.replace(/\.\w+$/, ""),
       ticker: null,
       sic: null,
@@ -130,9 +132,7 @@ export async function analyzeUpload(latest: UploadedFile, prior: UploadedFile | 
       prior: parsedPrior ? { ref: { periodEnd: priorEnd, filedOn: null, url: null }, parsed: parsedPrior } : null,
       facts: parsedLatest.facts,
       periodEnd: end,
-    },
-    progress,
-  );
+  };
 }
 
 const cardKey = (id: string) => `card|${id}|${PROMPT_VERSION}|${process.env.ANTHROPIC_MODEL ?? ""}`;
@@ -142,7 +142,8 @@ async function readCard(id: string): Promise<HealthCard | null> {
   return text ? (JSON.parse(text) as HealthCard) : null;
 }
 
-async function buildCard(input: Inputs, progress: Progress): Promise<HealthCard> {
+/** Everything code can work out alone, plus the reading material and tasks for the written parts. */
+export function prepareCard(input: Inputs, progress: Progress) {
   progress("Checking the numbers…");
   const financials = input.periodEnd && input.facts.length ? parseFinancials(input.facts, input.periodEnd) : null;
   const derived = financials && derive(financials);
@@ -164,7 +165,6 @@ async function buildCard(input: Inputs, progress: Progress): Promise<HealthCard>
   const priorPassages = input.prior ? buildPassages(input.prior.parsed.blocks, "prior") : [];
   const diff = priorPassages.length ? diffPassages(latestPassages, priorPassages) : null;
 
-  progress("Writing the plain-English version. This is the slow part…");
   const facts = buildFactSheet(financials, derived);
   // Banks: customers' money flows through these figures, so Claude never sees them.
   const misleading = /^(freeCashFlow|operatingCashFlow|capex|netDebt|totalDebt|liquidCash|cash|shortTermInvestments)\./;
@@ -177,11 +177,38 @@ async function buildCard(input: Inputs, progress: Progress): Promise<HealthCard>
   });
   const forOverview = renderPassages(latestPassages.filter((p) => p.section === "1" || p.section === "7"));
   const forFindings = renderPassages(latestPassages.filter((p) => ["1A", "3", "8"].includes(p.section)));
+  const candidates = diff?.candidates ?? [];
+  const revenueParts = revenue ? revenueSplit(input.latest.parsed.facts, revenue.value, revenue.sources[0].end) : null;
+  const card: Omit<HealthCard, "business" | "cash" | "debt" | "redFlags" | "changes"> = {
+    id: input.id,
+    company: input.company,
+    ticker: input.ticker,
+    createdAt: new Date().toISOString(),
+    filings: { latest: input.latest.ref, prior: input.prior?.ref ?? null },
+    isFinancialCompany: financialCompany,
+    financials,
+    derived,
+    debtScore,
+    revenueParts,
+    paragraphsChanged: diff?.total ?? null,
+  };
+  return {
+    card,
+    overview: { filing: forOverview, task: overviewTask(input.company, facts, debtScore), check: (o: Overview) => checkOverview(o, checker) },
+    findings: {
+      filing: forFindings,
+      task: findingsTask(input.company, facts, candidates, input.prior !== null),
+      check: (f: Findings) => checkFindings(f, checker, candidates),
+    },
+  };
+}
+
+async function buildCard(input: Inputs, progress: Progress): Promise<HealthCard> {
+  const prepared = prepareCard(input, progress);
+  progress("Writing the plain-English version. This is the slow part…");
   const [overview, findings] = await Promise.allSettled([
-    askChecked(OverviewSchema, forOverview, overviewTask(input.company, facts, debtScore), (o) => checkOverview(o, checker)),
-    askChecked(FindingsSchema, forFindings, findingsTask(input.company, facts, diff?.candidates ?? [], input.prior !== null), (f) =>
-      checkFindings(f, checker, diff?.candidates ?? []),
-    ),
+    askChecked(OverviewSchema, prepared.overview.filing, prepared.overview.task, prepared.overview.check),
+    askChecked(FindingsSchema, prepared.findings.filing, prepared.findings.task, prepared.findings.check),
   ]);
   for (const result of [overview, findings]) if (result.status === "rejected") console.error("Claude request failed:", result.reason);
 
@@ -193,17 +220,7 @@ async function buildCard(input: Inputs, progress: Progress): Promise<HealthCard>
     return { ok: true, data: options.reduce((best, next) => (size(next) > size(best) ? next : best)) };
   };
   const card: HealthCard = {
-    id: input.id,
-    company: input.company,
-    ticker: input.ticker,
-    createdAt: new Date().toISOString(),
-    filings: { latest: input.latest.ref, prior: input.prior?.ref ?? null },
-    isFinancialCompany: financialCompany,
-    financials,
-    derived,
-    debtScore,
-    revenueParts: revenue ? revenueSplit(input.latest.parsed.facts, revenue.value, revenue.sources[0].end) : null,
-    paragraphsChanged: diff?.total ?? null,
+    ...prepared.card,
     business: choose(overview, (o) => (o.bullets.length ? { bullets: o.bullets, analogy: o.analogy } : null), (b) => b.bullets.length + (b.analogy ? 0.5 : 0)),
     cash: choose(overview, (o) => o.cash, (c) => c.citations.length),
     debt: choose(overview, (o) => o.debt, (c) => c.citations.length),

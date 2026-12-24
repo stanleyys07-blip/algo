@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check-filings": "tsx --env-file-if-exists=.env.local scripts/check-filings.ts",
+    "chat-card": "tsx scripts/chat-card.ts",
     "examples": "tsx --env-file-if-exists=.env.local scripts/build-examples.ts"
   },
   "dependencies": {
@@ -30,8 +31,10 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",
+    "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3",

@@ -191,6 +191,10 @@ Contrast, already calculated (AA text needs 4.5):
 
 Until filings download and a key is set, steps 1 to 5 can be built against test fixtures, but the AAPL and COST examples cannot be made. They will come from real runs only, never hand-written sample data.
 
-## 10. Out of scope
+## 10. Added after building: cards without the API
+
+The owner prefers not to pay for API use. `scripts/chat-card.ts` splits the pipeline in two: `prepare` does the parsing, arithmetic and comparison, Claude writes the explanations in a chat session, and `finish` runs the same validators and saves a self-contained HTML card. The steps are in `.claude/skills/plain10k/SKILL.md`.
+
+## 11. Out of scope
 
 Accounts, payments, price data, portfolios, 10-Q and 20-F filings, and public hosting. A public version would need rate limits and a spending cap first, since each new ticker costs API tokens.

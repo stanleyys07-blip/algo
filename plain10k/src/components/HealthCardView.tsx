@@ -55,7 +55,7 @@ export function HealthCardView({ card, isExample, onRetry }: { card: HealthCard;
         <Debt card={card} />
         <RedFlags card={card} />
         <Changes card={card} />
-        <p className="mt-14 border-t border-hairline pt-8">
+        <p className="mt-14 border-t border-hairline pt-8 empty:hidden">
           <Link href="/" className="font-medium text-claret underline underline-offset-4">Read another company</Link>
         </p>
       </article>
