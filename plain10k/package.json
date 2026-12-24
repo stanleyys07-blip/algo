@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "check-filings": "tsx --env-file-if-exists=.env.local scripts/check-filings.ts",
     "examples": "tsx --env-file-if-exists=.env.local scripts/build-examples.ts"
   },
   "dependencies": {

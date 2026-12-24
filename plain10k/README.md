@@ -21,6 +21,7 @@ Open http://localhost:3000. A new company takes a few minutes and uses API credi
 | `npm test` | Unit tests |
 | `npm run typecheck`, `npm run lint` | Static checks |
 | `npm run build` | Production build |
+| `npm run check-filings -- AAPL` | Tests the parsing and arithmetic on real filings, without Claude or API credit |
 | `npm run examples` | Rebuilds the saved AAPL and COST cards from live filings (uses API credit) |
 
 `/design` shows the color tokens and their contrast, in development only.
