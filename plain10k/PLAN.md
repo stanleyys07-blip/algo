@@ -119,7 +119,7 @@ plain10k/
   tests/                  fixtures/ and unit tests
 ```
 
-Next.js (App Router, TypeScript), Tailwind, Lucide, `@anthropic-ai/sdk`, Zod, Cheerio (HTML), unpdf (PDF), Vitest.
+Next.js (App Router, TypeScript), Tailwind, Lucide, `@anthropic-ai/sdk`, Zod, htmlparser2 (HTML), unpdf (PDF), Vitest.
 
 ## 5. The card
 

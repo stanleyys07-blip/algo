@@ -1,7 +1,6 @@
-import { load } from "cheerio";
+import type { ChildNode as Node } from "domhandler";
+import { parseDocument } from "htmlparser2";
 import type { XbrlFact } from "@/lib/types";
-
-type Node = ReturnType<ReturnType<typeof load>["root"]>[0]["children"][number];
 
 const BLOCK = new Set(
   "address article aside blockquote body center dd div dl dt fieldset footer form h1 h2 h3 h4 h5 h6 header hr li main ol p pre section table tbody tfoot thead tr ul".split(" "),
@@ -19,7 +18,7 @@ export interface ParsedFiling {
 export function parseFilingHtml(html: string): ParsedFiling {
   // Inline XBRL is XHTML, where <a/> really is closed; ordinary HTML follows looser rules.
   const isXhtml = /<ix:header/i.test(html);
-  const root = load(html, isXhtml ? { xml: { xmlMode: true, decodeEntities: true } } : undefined).root()[0];
+  const root = parseDocument(html, { xmlMode: isXhtml });
 
   const blocks: string[] = [];
   let line = "";
