@@ -42,6 +42,8 @@ ticker
 - **Growth:** `null` when the prior value is zero or negative, with the plain change shown instead.
 - **Free cash flow** = operating cash flow - capital expenditure.
 
+Checked against live Apple and Costco data: both latest 10-Ks carry the needed tags. Every year in them is labelled `fy2026`, which confirms the period rule. Apple reports a long-term debt total plus separate commercial paper; Costco's latest filing has no total, only current and long-term parts, which confirms the debt rule.
+
 ### Debt score (first matching row wins)
 
 `Cash` here is cash + short-term investments. `Net debt` is total debt - cash.
@@ -179,11 +181,11 @@ Contrast, already calculated (AA text needs 4.5):
 
 ## 9. Needed before it can be finished
 
-- **SEC access** (`www.sec.gov`, `data.sec.gov`) from the build environment. It is blocked as of this plan.
+- **SEC access:** allowed. `data.sec.gov` works. `www.sec.gov`, which serves the ticker list and the filings themselves, returned 403 to a test request with no contact email, so it still needs a run with a full `User-Agent`.
 - **An Anthropic API key** for live analysis. None is set as of this plan.
 - **A contact email** for `SEC_USER_AGENT`, kept in `.env.local` and never committed.
 
-Without the first two, steps 1 to 5 can be built against test fixtures, but the AAPL and COST examples cannot be made. They will come from real runs only, never hand-written sample data.
+Until filings download and a key is set, steps 1 to 5 can be built against test fixtures, but the AAPL and COST examples cannot be made. They will come from real runs only, never hand-written sample data.
 
 ## 10. Out of scope
 
