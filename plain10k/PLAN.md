@@ -1,6 +1,6 @@
 # Plain10K: implementation plan
 
-Status: **awaiting approval. No application code has been written.**
+Status: approved and built. Changes made while building are noted inline.
 
 Enter a US stock ticker, get a five-section "Business Health Card" in plain English. Code computes every number, and every claim opens the filing excerpt behind it. Educational reading only: never a buy, sell or fair-value view.
 
@@ -69,7 +69,7 @@ The API's built-in citations cannot be combined with structured output, so we ve
 
 ```ts
 type Citation = {
-  passageId: string;               // e.g. "2025:1A:p042"
+  passageId: string;               // e.g. "latest-1A-42"
   filing: "latest" | "prior";
   section: string;                 // "Item 1A. Risk Factors"
   quote: string;                   // exact text from that passage
@@ -90,7 +90,8 @@ These prove a quote is real, not that the explanation reads it correctly. The dr
 |---|---|---|
 | `POST /api/analyze` | `{ ticker, refresh? }` | Stream of progress steps, then `HealthCard` or a typed error |
 | `POST /api/upload` | Latest filing, optional prior filing (HTML or PDF, 25 MB each) | Same stream |
-| `GET /api/passage` | `cardId`, `passageId` | Full paragraph, neighbours and SEC link for the drawer |
+
+The planned `GET /api/passage` route was not needed: each citation carries its paragraph, neighbours and SEC link.
 
 An SEC-format HTML upload contains its own tags, so its numbers work. Without a prior filing, section 5 asks for one.
 
@@ -106,7 +107,7 @@ plain10k/
   data/examples/          AAPL.json, COST.json (committed)
   scripts/build-examples.ts
   src/
-    app/                  page.tsx, c/[ticker]/, design/, api/{analyze,upload,passage}/
+    app/                  page.tsx, c/[ticker]/, design/, api/{analyze,upload}/
     components/           card/ (one per section), SourceDrawer, SearchBox, UploadTab
     lib/
       sec/                client, tickers, filings
@@ -149,6 +150,7 @@ Contrast, already calculated (AA text needs 4.5):
 | Hairline `#E8DFD1` | 1.26 | 1.30 | 1.11 |
 
 - All text colors pass. Amber on blush only just does, so it is never lightened or made transparent there.
+- Charts add one fill color, gold `#B87F1F`, because claret next to any existing ink failed a color-blindness check. It is never used for text.
 - The hairline is decorative only. Input borders use secondary ink, because controls need 3:1.
 - Claret and crimson look alike, so risk states always carry an icon and a word, never color alone.
 - The source drawer traps focus, closes on Escape and returns focus to its link.

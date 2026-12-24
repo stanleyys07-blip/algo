@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: #FDF9F4;
+  --color-panel: #FFFDF9;
+  --color-blush: #F6E9DC;
+  --color-hairline: #E8DFD1;
+  --color-ink: #1F1B18;
+  --color-muted: #5C534B;
+  --color-claret: #9E2F50;
+  --color-forest: #1E6B52;
+  --color-amber: #9A5B13;
+  --color-crimson: #A62639;
+  --color-gold: #B87F1F;
+  --font-serif: "Newsreader Variable", Georgia, serif;
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+}
+
+@layer base {
+  html { background: var(--color-canvas); color: var(--color-ink); }
+  body { font-family: var(--font-sans); line-height: 1.6; overflow-wrap: break-word; }
+  h1, h2, h3 { font-family: var(--font-serif); letter-spacing: -0.012em; text-wrap: balance; }
+  button:not(:disabled) { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-claret); outline-offset: 3px; }
+  dialog { color: inherit; }
+}
+
+.drawer {
+  margin: 0 0 0 auto;
+  height: 100dvh;
+  max-height: none;
+  width: min(34rem, 100vw);
+  max-width: none;
+}
+.drawer::backdrop { background: rgb(31 27 24 / 0.35); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .drawer[open] { animation: slide 180ms ease-out; }
+  @keyframes slide { from { transform: translateX(2rem); opacity: 0; } }
+}
