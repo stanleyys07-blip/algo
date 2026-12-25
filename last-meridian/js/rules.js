@@ -41,21 +41,21 @@ function create(MAP) {
     for (let i = 0; i < N; i++) s.army[i] = 2 + (rng(s) < .35 ? 1 : 0) + (terrain[i].def > 1.2 ? 1 : 0);
     return s;
   }
-  function settle(s, p, t) {
-    s.players[p].hq = t; s.owner[t] = p; s.army[t] = 6;
-    nb[t].filter(j => s.owner[j] < 0).sort((a, b) => (zoneOf[b] === zoneOf[t]) - (zoneOf[a] === zoneOf[t]) || nb[a].length - nb[b].length).slice(0, 2).forEach(j => { s.owner[j] = p; s.army[j] = 3; });
-  }
-  const canSettle = (s, p, t) => Number.isInteger(t) && t >= 0 && t < N && s.players[p].hq < 0 && s.owner[t] < 0;
+  /* Starts: everyone picks PICKS territories, the first being their headquarters. players[p].picks exists only until the war begins. */
+  const PICKS = 3, settled = (s, p) => { const q = s.players[p]; return q.hq >= 0 && !(q.picks && q.picks.length < PICKS); };
+  const garrison = (s, p) => { const q = s.players[p]; q.picks.forEach((x, i) => s.army[x.t] = i ? 3 : 6); q.hq = q.picks.length ? q.picks[0].t : -1; };
+  function settle(s, p, t) { (s.players[p].picks ||= []).push({t, n: s.army[t]}); s.owner[t] = p; garrison(s, p); }
+  function unsettle(s, p, t) { const q = s.players[p], x = q.picks?.find(x => x.t === t); if (!x || settled(s, p)) return false; q.picks = q.picks.filter(y => y !== x); s.owner[t] = -1; s.army[t] = x.n; garrison(s, p); return true; }
+  // Nobody may start with a whole theatre: its bonus would decide the opening.
+  const canSettle = (s, p, t) => Number.isInteger(t) && t >= 0 && t < N && !settled(s, p) && s.owner[t] < 0 && !zones[zoneOf[t]].t.every(i => i === t || s.owner[i] === p);
   function placeHQs(s, humanHQ) { settle(s, 0, humanHQ); fillHQs(s); }
   function fillHQs(s) {
-    for (let p = 0; p < s.players.length; p++) {
-      if (s.players[p].hq >= 0) continue;
-      const d = hops(s.owner.map((o, i) => o >= 0 ? i : -1).filter(i => i >= 0));
-      const c = T.map((_, i) => i).filter(i => s.owner[i] < 0 && nb[i].filter(j => s.owner[j] < 0).length >= 2)
-        .map(i => [Math.min(d[i], 4) * 2 - zones[zoneOf[i]].t.length * .35 + rng(s) * 2.5, i]).sort((a, b) => b[0] - a[0]);
-      settle(s, p, c[0][1]);
+    for (let p = 0; p < s.players.length; p++) while (!settled(s, p)) {
+      const hq = s.players[p].hq, d = hops(s.owner.map((o, i) => o >= 0 && o !== p ? i : -1).filter(i => i >= 0)), near = hq < 0 ? null : hops(s.owner.map((o, i) => o === p ? i : -1).filter(i => i >= 0)), open = T.map((_, i) => i).filter(i => canSettle(s, p, i));
+      const roomy = open.filter(i => nb[i].filter(j => s.owner[j] < 0).length >= 2);
+      settle(s, p, (roomy.length ? roomy : open).map(i => [Math.min(d[i], 4) * 2 - zones[zoneOf[i]].t.length * .35 + rng(s) * 2.5 + (near ? (zoneOf[i] === zoneOf[hq] ? 2 : 0) + (near[i] === 1 ? 2 : 0) : 0), i]).sort((a, b) => b[0] - a[0])[0][1]);
     }
-    s.history.push(counts(s));
+    s.players.forEach(q => delete q.picks); s.history.push(counts(s));
   }
   const fac = (s, p) => p < 0 ? null : FACTIONS[s.players[p].f].id;
   const counts = s => s.players.map((_, p) => s.owner.reduce((n, o) => n + (o === p), 0));
@@ -189,7 +189,7 @@ function create(MAP) {
     return out;
   }
   function visible(s, p) { if (!s.fog || s.winner != null) return Array(N).fill(true); const q = allyOf(s, p), ours = o => o === p || (q >= 0 && o === q), v = s.owner.map(ours); s.owner.forEach((o, i) => { if (ours(o)) nb[i].forEach(j => v[j] = true); }); return v; }
-  return {T, N, idx, nb, zones, zoneOf, isSea, terrain, newGame, placeHQs, fillHQs, canSettle, settle, autoDeploy, sanitize, counts, holds, income, opCost, defence, clash, needed, resolve, goalCount, think, visible, pactOf, allyOf, allied, hops};
+  return {T, N, idx, nb, zones, zoneOf, isSea, terrain, newGame, placeHQs, fillHQs, canSettle, settle, unsettle, settled, PICKS, autoDeploy, sanitize, counts, holds, income, opCost, defence, clash, needed, resolve, goalCount, think, visible, pactOf, allyOf, allied, hops};
 }
 root.LM = {FACTIONS, OPS, DIFF, MAX_INTEL, create};
 })(typeof window === 'undefined' ? globalThis : window);

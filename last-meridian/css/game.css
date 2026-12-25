@@ -140,3 +140,5 @@ input[type=range]::-moz-range-thumb{width:18px;height:30px;background:var(--bone
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(min-width:861px){#online:not([hidden])~#chat{left:auto;right:12px;bottom:auto;top:12px;height:320px}#online:not([hidden])~#toast{left:auto;right:12px;bottom:auto;top:12px}}
 @media(max-width:480px){#t-chat:not([hidden])~#t-sound{display:none}#cmd .t~.pool b+span{display:none}#cmd .t~.pool,#cmd .t{padding:0 7px}}
+/* While choosing a start the panel follows the cursor's territory and may open right under it. */
+#intel.peek,#intel.peek *{pointer-events:none}

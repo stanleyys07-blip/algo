@@ -1,6 +1,6 @@
 // One match. Pure logic: the host passes in the clock and the ways to send and save.
 import {viewState, viewEvents, rotate} from './view.js';
-export const GRACE = 60e3, HQ_TIME = 90e3, TIMERS = [0, 60, 120, 300], IDLE = 24 * 3600e3;
+export const GRACE = 60e3, HQ_TIME = 120e3, TIMERS = [0, 60, 120, 300], IDLE = 24 * 3600e3;
 export const CHAT_KEEP = 60, CHAT_LEN = 200, CHAT_BURST = 5, CHAT_WINDOW = 8e3;
 const clean = (s, n = 16) => [...String(s ?? '').slice(0, 2000).replace(/\s+/g, ' ').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').trim()].slice(0, n).join('');
 const blank = () => ({deploy: {}, moves: [], ops: []}), used = o => o && (o.moves.length || o.ops.length || Object.keys(o.deploy).length);
@@ -46,7 +46,7 @@ export class Room {
     }
     if (d.phase === 'over') { if (m.t === 'again' && d.host === id) { Object.assign(d, {phase: 'lobby', S: null, drafts: [], ready: [], deadline: 0}); d.people = d.people.filter(x => this.here(x)); this.fit(); this.lobby(); } return; }
     if (m.t === 'pact') return d.phase === 'plan' ? this.pact(q, p, m, no) : undefined;
-    if (d.phase === 'hq') { if (m.t !== 'hq' || d.S.players[p].hq >= 0) return; if (!this.G.canSettle(d.S, p, m.at)) return no('That spot is taken. Pick another.'); this.G.settle(d.S, p, m.at); d.people.forEach(x => this.sendState(x.id)); this.status(); return this.advance(); }
+    if (d.phase === 'hq') { if (m.t !== 'hq' || this.G.settled(d.S, p)) return; if (!this.G.unsettle(d.S, p, m.at)) { if (!this.G.canSettle(d.S, p, m.at)) return no(d.S.owner[m.at] >= 0 ? 'That spot is taken. Pick another.' : 'You cannot start with a whole theatre. Pick elsewhere.'); this.G.settle(d.S, p, m.at); } d.people.forEach(x => this.sendState(x.id)); this.status(); return this.advance(); }
     if (m.turn !== d.S.turn || !d.S.players[p].alive) return; // late message from an earlier turn
     if (m.t === 'draft' && !d.ready[p]) d.drafts[p] = this.G.sanitize(d.S, p, m.ord);
     else if (m.t === 'ready') { d.drafts[p] = this.G.sanitize(d.S, p, m.ord); d.ready[p] = true; this.status(); this.advance(); }
@@ -92,7 +92,7 @@ export class Room {
   absent(q) { return q.left || (!this.io.online(q.id) && this.io.now() - q.away >= GRACE); }
   advance() {
     const d = this.d; if (!this.playing() || !d.people.some(q => this.here(q))) return; const late = d.deadline && this.io.now() >= d.deadline;
-    const waiting = d.people.some((q, p) => d.S.players[p].alive && !this.absent(q) && !(d.phase === 'hq' ? d.S.players[p].hq >= 0 : d.ready[p])); if (waiting && !late) return;
+    const waiting = d.people.some((q, p) => d.S.players[p].alive && !this.absent(q) && !(d.phase === 'hq' ? this.G.settled(d.S, p) : d.ready[p])); if (waiting && !late) return;
     if (d.phase === 'hq') { this.G.fillHQs(d.S); d.S.history.push(this.G.counts(d.S)); d.phase = 'plan'; d.ready = []; d.drafts = []; this.clock(4000); d.people.forEach(q => this.sendState(q.id)); return this.status(); }
     this.resolve();
   }
@@ -105,7 +105,7 @@ export class Room {
     d.people.forEach((q, p) => { if (this.here(q)) this.io.send(q.id, {t: 'turn', ev: viewEvents(G, before, ev, p, !before.fog || !before.players[p].alive), state: this.view(p), ...this.info(p), ...ended(p)}); }); this.touch();
   }
   view(p) { return viewState(this.G, this.d.S, p, this.d.S.players.map((_, i) => this.d.people[i]?.name ?? null)); }
-  info(p) { const d = this.d, n = d.S.players.length, by = f => rotate(Array.from({length: n}, (_, i) => f(i)), p); return {people: this.roster(), ...this.pactInfo(p), phase: d.phase, left: d.deadline ? Math.max(0, d.deadline - this.io.now()) : null, ready: by(i => !d.people[i] || (d.phase === 'hq' ? d.S.players[i].hq >= 0 : !!d.ready[i])), on: by(i => !d.people[i] || this.here(d.people[i])), host: d.host === d.people[p].id}; }
+  info(p) { const d = this.d, n = d.S.players.length, by = f => rotate(Array.from({length: n}, (_, i) => f(i)), p); return {people: this.roster(), ...this.pactInfo(p), phase: d.phase, left: d.deadline ? Math.max(0, d.deadline - this.io.now()) : null, ready: by(i => !d.people[i] || (d.phase === 'hq' ? this.G.settled(d.S, i) : !!d.ready[i])), on: by(i => !d.people[i] || this.here(d.people[i])), host: d.host === d.people[p].id}; }
   sendState(id, note) { const p = this.seat(id), q = this.d.people[p]; if (!q || !this.here(q)) return; this.io.send(id, {t: 'state', state: this.view(p), ord: this.d.drafts[p] || blank(), ...this.info(p), ...(note ? {note} : {})}); }
   status() { if (this.d.S) this.d.people.forEach((q, p) => { if (this.here(q)) this.io.send(q.id, {t: 'status', turn: this.d.S.turn, ...this.info(p)}); }); }
   lobby() { const d = this.d; d.people.forEach(q => { if (this.here(q)) this.io.send(q.id, {t: 'lobby', people: this.roster(), code: d.code, opts: d.opts, host: d.host === q.id, seats: d.people.map(x => ({name: x.name, f: x.f, on: this.here(x), you: x === q, host: x.id === d.host}))}); }); }

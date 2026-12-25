@@ -3,13 +3,13 @@
 export function viewState(G, S, p, names) {
   const n = S.players.length, rot = q => q < 0 || q == null ? q : (q - p + n) % n, back = i => (i + p) % n;
   const over = S.winner != null, open = over || !S.fog || !S.players[p].alive, vis = open ? null : G.visible(S, p), see = t => !vis || vis[t];
-  const placing = S.players[p].hq < 0 && S.fog && !over;
+  const placing = !G.settled(S, p) && S.fog && !over; // rivals' starts stay hidden while you choose
   return {
     v: 1, turn: S.turn, diff: S.diff, goal: S.goal, fog: !open, winner: rot(S.winner),
-    owner: S.owner.map((o, t) => placing || !see(t) ? -1 : rot(o)), army: S.army.map((a, t) => see(t) || placing ? a : 0),
+    owner: S.owner.map((o, t) => placing ? (o === p ? 0 : -1) : see(t) ? rot(o) : -1), army: S.army.map((a, t) => see(t) || placing ? a : 0),
     pacts: (S.pacts || []).filter(x => x.a === p || x.b === p).map(x => ({a: 0, b: rot(x.a === p ? x.b : x.a), ends: x.ends || null})), // only ever your own
     counts: rotate(G.counts(S), p), history: S.history.map(h => rotate(h, p)),
-    players: S.players.map((_, i) => { const q = S.players[back(i)]; return {f: q.f, human: q.human, alive: q.alive, name: names[back(i)], intel: i === 0 ? q.intel : 0, hq: q.hq >= 0 && see(q.hq) && !placing ? q.hq : -1, ...(i === 0 ? {stats: q.stats} : {})}; }),
+    players: S.players.map((_, i) => { const q = S.players[back(i)]; return {f: q.f, human: q.human, alive: q.alive, name: names[back(i)], intel: i === 0 ? q.intel : 0, hq: q.hq >= 0 && (placing ? i === 0 : see(q.hq)) ? q.hq : -1, ...(i === 0 ? {stats: q.stats, ...(q.picks ? {picks: q.picks.map(x => x.t)} : {})} : {})}; }),
   };
 }
 export const rotate = (a, p) => a.map((_, i) => a[(i + p) % a.length]);

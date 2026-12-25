@@ -1,6 +1,6 @@
 # Last Meridian
 
-A turn-based world conquest game that runs in the browser: a 3D map built from real elevation data, 86 territories in 15 theatres, six factions, and AI rivals. Everyone's orders resolve at the same time.
+A turn-based world conquest game that runs in the browser: a 3D map built from real elevation data, 86 territories in 15 theatres, six factions, and AI rivals. Everyone's orders resolve at the same time. Each player starts by picking three territories anywhere on the map; the first is their headquarters.
 
 ## Run it
 
