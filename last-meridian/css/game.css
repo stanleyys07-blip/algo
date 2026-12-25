@@ -64,13 +64,15 @@ input:not([type=range]){display:block;width:100%;min-height:52px;margin-top:6px;
 
 /* chat */
 .chat-btn{position:relative}.chat-btn b{position:absolute;right:-4px;top:-4px;min-width:20px;height:20px;padding:0 5px;background:var(--bad);color:var(--ink);font-size:13px;font-weight:800;line-height:20px;text-align:center}
-#chat{position:fixed;left:12px;bottom:12px;z-index:3;width:300px;height:min(320px,46vh);display:flex;flex-direction:column;background:rgba(9,27,33,.96)}
+#chat{position:fixed;left:12px;bottom:12px;z-index:3;width:300px;height:min(360px,50vh);display:flex;flex-direction:column;background:rgba(9,27,33,.96)}
 #chat header{display:flex;justify-content:space-between;align-items:center;padding-left:14px}#chat h3{font-size:18px;font-weight:700}#chat header button{width:44px;padding:0;background:none}#chat header svg{width:14px;height:14px}
+#tabs{display:flex;overflow-x:auto;scrollbar-width:none;flex:none;background:#061216}#tabs button{--c:var(--bone);flex:none;padding:0 13px;font-size:15px;background:none;color:var(--c);max-width:150px;position:relative}#tabs button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#tabs button[aria-pressed=true]{background:var(--c);color:var(--ink)}#tabs .off span{opacity:.55}#tabs i{font-style:normal;font-size:13px;font-weight:800;min-width:18px;line-height:18px;text-align:center;background:var(--bad);color:var(--ink)}
+#private{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-left:14px;font-size:14px;color:var(--dim);flex:none}#private button{background:none;font-size:14px;padding:0 14px}
 #log{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:0 14px 8px;scrollbar-width:thin;user-select:text;-webkit-user-select:text}
 #log p{font-size:15px;line-height:1.35;margin-top:7px;overflow-wrap:anywhere}#log .by{min-height:0;padding:0;margin-right:7px;background:none;color:var(--c);font-weight:700;font-size:15px;display:inline;user-select:none}#log button.by:hover{background:none;text-decoration:underline}#log .none{color:var(--dim)}
-#f-chat{display:flex}#f-chat input{flex:1;min-height:46px;margin:0;font-size:16px;font-weight:500;border-width:2px 0 0;padding-inline:14px}#f-chat button{min-height:46px;background:var(--fac);color:var(--ink);font-weight:700}#f-chat button:hover{background:var(--fac);filter:brightness(1.15)}
+#f-chat{display:flex}#f-chat input{flex:1;min-height:46px;margin:0;font-size:16px;font-weight:500;border-width:2px 0 0;padding-inline:14px}#f-chat button{min-height:46px;background:var(--to,var(--fac));color:var(--ink);font-weight:700}#f-chat button:hover{background:var(--to,var(--fac));filter:brightness(1.15)}
 #toast{position:fixed;left:12px;bottom:12px;z-index:3;max-width:300px;justify-content:flex-start;text-align:left;padding:10px 14px;background:rgba(9,27,33,.94);font-weight:500;line-height:1.3;user-select:none}#toast span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}#toast b{color:var(--c)}
-body.chatting #orders{max-height:calc(54vh - 130px)}
+body.chatting #orders{max-height:calc(50vh - 130px)}
 @media(max-width:1280px){#chat,#toast{bottom:92px}}
 @media(max-width:860px){#chat{left:8px;right:8px;width:auto;bottom:74px;height:min(300px,44dvh)}#toast{left:8px;right:8px;max-width:none;bottom:112px}}
 
@@ -134,5 +136,5 @@ input[type=range]::-moz-range-thumb{width:18px;height:30px;background:var(--bone
 @media(max-width:860px){#seats{grid-template-columns:repeat(3,minmax(0,1fr))}#btn-launch{margin:0;width:100%}.ways{grid-template-columns:1fr}.st em{display:none}#lost{top:112px}#clock{font-size:26px}#cmd .pool.t span{display:none}}
 @media(max-width:480px){#seats{grid-template-columns:repeat(2,minmax(0,1fr))}#factions{grid-template-columns:repeat(2,minmax(0,1fr))}.nums{grid-template-columns:repeat(2,minmax(0,1fr))}.meter{display:none}.st svg{width:18px;height:18px}.st{padding-inline:7px}#cmd .go{padding:0 10px 0 22px;font-size:18px}.opt .seg{padding:0 11px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-@media(min-width:861px){#online:not([hidden])~#chat{left:auto;right:12px;bottom:auto;top:12px;height:300px}#online:not([hidden])~#toast{left:auto;right:12px;bottom:auto;top:12px}}
+@media(min-width:861px){#online:not([hidden])~#chat{left:auto;right:12px;bottom:auto;top:12px;height:320px}#online:not([hidden])~#toast{left:auto;right:12px;bottom:auto;top:12px}}
 @media(max-width:480px){#t-chat:not([hidden])~#t-sound{display:none}#cmd .t~.pool b+span{display:none}#cmd .t~.pool,#cmd .t{padding:0 7px}}

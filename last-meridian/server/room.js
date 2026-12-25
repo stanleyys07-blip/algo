@@ -8,7 +8,7 @@ const blank = () => ({deploy: {}, moves: [], ops: []}), used = o => o && (o.move
 export class Room {
   // io: {now(), send(personId, message), online(personId) -> bool, seed()}
   constructor(LM, G, io, data) { this.LM = LM; this.G = G; this.io = io; this.d = data; }
-  static fresh(code, now) { return {v: 1, code, phase: 'lobby', opts: {ai: 2, diff: 'veteran', goal: 60, fog: false, timer: 120}, people: [], host: null, S: null, drafts: [], ready: [], deadline: 0, touched: now, next: 1, chat: [], said: 1}; }
+  static fresh(code, now) { return {v: 1, code, phase: 'lobby', opts: {ai: 2, diff: 'veteran', goal: 60, fog: false, timer: 120}, people: [], host: null, S: null, drafts: [], ready: [], deadline: 0, touched: now, next: 1, chat: []}; }
   person(id) { return this.d.people.find(q => q.id === id); }
   seat(id) { return this.d.people.findIndex(q => q.id === id); }
   here(q) { return !q.left && this.io.online(q.id); }
@@ -23,7 +23,7 @@ export class Room {
     q.name = clean(name) || q.name || `Player ${q.id}`; q.left = false; q.away = 0; this.touch(); return {id: q.id};
   }
   // Call after the socket is registered as online.
-  joined(id) { this.io.send(id, {t: 'chat', you: id, all: true, list: this.d.chat || []}); this.pickHost(); if (this.d.phase === 'lobby') return this.lobby(); if (this.playing() && !this.d.deadline) this.clock(); this.sendState(id); this.status(); }
+  joined(id) { this.io.send(id, {t: 'chat', you: id, all: true, list: (this.d.chat || []).filter(x => this.mayRead(x, id))}); this.pickHost(); if (this.d.phase === 'lobby') return this.lobby(); if (this.playing() && !this.d.deadline) this.clock(); this.sendState(id); this.status(); }
   gone(id, left = false) {
     const d = this.d, q = this.person(id); if (!q) return; q.away = this.io.now(); if (left) q.left = true;
     if (d.phase === 'lobby') { if (left) d.people = d.people.filter(x => x !== q); this.pickHost(); return this.lobby(); }
@@ -35,9 +35,9 @@ export class Room {
   fit() { const d = this.d; d.opts.ai = Math.max(d.people.length < 2 ? 1 : 0, Math.min(d.opts.ai, this.LM.FACTIONS.length - d.people.length)); }
 
   message(id, m) {
-    const d = this.d, q = this.person(id), p = this.seat(id); if (!q || !m || typeof m !== 'object') return; this.touch(); const no = msg => this.io.send(id, {t: 'error', msg});
+    const d = this.d, q = this.person(id), p = this.seat(id); if (!q || !m || typeof m !== 'object') return; this.touch(); const no = (msg, of) => this.io.send(id, {t: 'error', msg, ...(of ? {of} : {})});
     if (m.t === 'leave') return this.gone(id, true);
-    if (m.t === 'chat') return this.chat(q, m.text, no);
+    if (m.t === 'chat') return this.chat(q, m, no);
     if (d.phase === 'lobby') {
       if (m.t === 'faction') { if (!this.LM.FACTIONS[m.f] || !Number.isInteger(m.f)) return; if (d.people.some(x => x !== q && x.f === m.f)) return no('Someone already picked that faction.'); q.f = m.f; return this.lobby(); }
       if (d.host !== id) return;
@@ -51,12 +51,17 @@ export class Room {
     else if (m.t === 'ready') { d.drafts[p] = this.G.sanitize(d.S, p, m.ord); d.ready[p] = true; this.status(); this.advance(); }
     else if (m.t === 'unready') { d.ready[p] = false; this.status(); }
   }
-  // Everyone in the room sees every message. The room keeps the latest ones for people who reconnect.
-  chat(q, text, no) {
-    const d = this.d, now = this.io.now(); if (typeof text !== 'string' || !(text = clean(text, CHAT_LEN))) return; q.spoke = (q.spoke || []).filter(t => now - t < CHAT_WINDOW);
-    if (q.spoke.length >= CHAT_BURST) return no('Slow down a little, then send that again.'); q.spoke.push(now);
-    const line = {n: d.said = (d.said || 0) + 1, id: q.id, name: q.name, f: q.f, text}; d.chat = [...(d.chat || []), line].slice(-CHAT_KEEP); d.people.forEach(x => { if (this.here(x)) this.io.send(x.id, {t: 'chat', you: x.id, list: [line]}); });
+  // Public lines go to everyone; private ones only to the two people involved. Public and private history are
+  // trimmed separately, and lines carry no running number, so nobody can tell that others are whispering.
+  chat(q, m, no) {
+    const d = this.d, now = this.io.now(), text = typeof m.text === 'string' ? clean(m.text, CHAT_LEN) : ''; if (!text) return; let to = null;
+    if (m.to != null) { to = this.person(m.to); if (!to) return no('That player has left the room.', 'chat'); if (to === q) return; }
+    q.spoke = (q.spoke || []).filter(t => now - t < CHAT_WINDOW); if (q.spoke.length >= CHAT_BURST) return no('Slow down a little, then send that again.', 'chat'); q.spoke.push(now);
+    const line = {id: q.id, name: q.name, f: q.f, text, ...(to ? {to: to.id} : {})}, all = [...(d.chat || []), line], over = all.filter(x => !x.to === !to).length - CHAT_KEEP; if (over > 0) all.splice(all.findIndex(x => !x.to === !to), 1); d.chat = all;
+    d.people.forEach(x => { if (this.here(x) && this.mayRead(line, x.id)) this.io.send(x.id, {t: 'chat', you: x.id, list: [line]}); });
   }
+  mayRead(line, id) { return !line.to || line.to === id || line.id === id; }
+  roster() { return this.d.people.map(q => ({id: q.id, name: q.name, f: q.f, on: this.here(q)})); }
   start() {
     const d = this.d; d.people = d.people.filter(q => this.here(q)); this.fit(); const o = d.opts;
     d.S = this.G.newGame({seats: d.people.map(q => q.f), rivals: o.ai, diff: o.diff, goal: o.goal, fog: o.fog, seed: this.io.seed()}); d.phase = 'hq'; d.drafts = []; d.ready = []; this.clock(); d.people.forEach(q => this.sendState(q.id)); this.status();
@@ -78,10 +83,10 @@ export class Room {
     d.people.forEach((q, p) => { if (this.here(q)) this.io.send(q.id, {t: 'turn', ev: viewEvents(G, before, ev, p, !before.fog || !before.players[p].alive), state: this.view(p), ...this.info(p)}); }); this.touch();
   }
   view(p) { return viewState(this.G, this.d.S, p, this.d.S.players.map((_, i) => this.d.people[i]?.name ?? null)); }
-  info(p) { const d = this.d, n = d.S.players.length, by = f => rotate(Array.from({length: n}, (_, i) => f(i)), p); return {phase: d.phase, left: d.deadline ? Math.max(0, d.deadline - this.io.now()) : null, ready: by(i => !d.people[i] || (d.phase === 'hq' ? d.S.players[i].hq >= 0 : !!d.ready[i])), on: by(i => !d.people[i] || this.here(d.people[i])), host: d.host === d.people[p].id}; }
+  info(p) { const d = this.d, n = d.S.players.length, by = f => rotate(Array.from({length: n}, (_, i) => f(i)), p); return {people: this.roster(), phase: d.phase, left: d.deadline ? Math.max(0, d.deadline - this.io.now()) : null, ready: by(i => !d.people[i] || (d.phase === 'hq' ? d.S.players[i].hq >= 0 : !!d.ready[i])), on: by(i => !d.people[i] || this.here(d.people[i])), host: d.host === d.people[p].id}; }
   sendState(id) { const p = this.seat(id), q = this.d.people[p]; if (!q || !this.here(q)) return; this.io.send(id, {t: 'state', state: this.view(p), ord: this.d.drafts[p] || blank(), ...this.info(p)}); }
   status() { if (this.d.S) this.d.people.forEach((q, p) => { if (this.here(q)) this.io.send(q.id, {t: 'status', turn: this.d.S.turn, ...this.info(p)}); }); }
-  lobby() { const d = this.d; d.people.forEach(q => { if (this.here(q)) this.io.send(q.id, {t: 'lobby', code: d.code, opts: d.opts, host: d.host === q.id, seats: d.people.map(x => ({name: x.name, f: x.f, on: this.here(x), you: x === q, host: x.id === d.host}))}); }); }
+  lobby() { const d = this.d; d.people.forEach(q => { if (this.here(q)) this.io.send(q.id, {t: 'lobby', people: this.roster(), code: d.code, opts: d.opts, host: d.host === q.id, seats: d.people.map(x => ({name: x.name, f: x.f, on: this.here(x), you: x === q, host: x.id === d.host}))}); }); }
 
   // Timer handling. wake() returns true when the room has expired and should be deleted.
   wake() {

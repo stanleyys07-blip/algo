@@ -42,4 +42,10 @@ assert.equal(leaks, 0);
   for (const text of ['', '   ', null, 5, {}, ['x']]) w.say(a, {t: 'chat', text}); assert.equal(got(b).length, 1); w.say(b, {t: 'chat', text: 'é'.repeat(900)}); assert.equal(got(a).at(-1).text.length, 200);
   for (let i = 0; i < 20; i++) w.say(a, {t: 'chat', text: 'spam ' + i}); assert.equal(got(b).filter(x => x.id === a).length, 5); assert(w.last(a, 'error')); w.now += 8001; w.say(a, {t: 'chat', text: 'later'}); assert.equal(got(b).at(-1).text, 'later');
   w.say(a, {t: 'start'}); for (let i = 0; i < 80; i++) { w.now += 2000; w.say(b, {t: 'chat', text: 'm' + i}); } w.reload(); w.drop(b); w.join(1); const h = w.last(b, 'chat'); assert(h.all && h.list.length === 60 && h.list.at(-1).text === 'm79'); assert(!JSON.stringify(h).includes('token-')); }
+{ // private messages: only the two people involved ever receive them, live, in history or by inference
+  const w = table(7), [a, b, c] = [0, 1, 2].map(i => w.join(i).id), dump = id => JSON.stringify(w.box[id]); w.say(a, {t: 'chat', text: 'hello all'}); w.say(a, {t: 'chat', text: 'SECRET1', to: b}); w.say(b, {t: 'chat', text: 'SECRET2', to: a});
+  for (const id of [a, b]) assert(/SECRET1/.test(dump(id)) && /SECRET2/.test(dump(id))); assert(!/SECRET/.test(dump(c)));
+  for (const to of [999, 'x', {}, [b], true, a]) w.say(a, {t: 'chat', text: 'SECRET3', to}); assert(!/SECRET3/.test(dump(a) + dump(b) + dump(c)), 'a bad recipient never falls back to public'); assert.equal(w.last(a, 'error').of, 'chat');
+  w.drop(b); w.now += 9e3; w.say(a, {t: 'chat', text: 'SECRET4', to: b}); w.reload(); w.join(1); assert(w.last(b, 'chat').all && w.last(b, 'chat').list.some(x => x.text === 'SECRET4')); w.drop(c); w.join(2); assert.deepEqual(w.last(c, 'chat').list.map(x => x.text), ['hello all']);
+  for (let i = 0; i < 150; i++) { w.now += 2e3; w.say(a, {t: 'chat', text: 'SECRET' + i, to: b}); } w.drop(c); w.join(2); assert.deepEqual(w.last(c, 'chat').list.map(x => x.text), ['hello all'], 'whispers do not push out public history'); assert.equal(w.room.d.chat.length, 61); assert(!/SECRET/.test(dump(c)) && w.last(c, 'lobby').people.length === 3); }
 console.log({matches, turns, leaks});

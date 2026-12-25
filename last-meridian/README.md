@@ -35,7 +35,7 @@ How it behaves:
 - The server owns the match. Browsers send orders, the server checks and resolves them, and each player is sent only what they can see.
 - A turn resolves when everyone is ready or the timer runs out. Orders made so far still count.
 - A player offline for 60 seconds is no longer waited for, and AI plays their turns until they return. If everyone leaves, the match pauses.
-- Chat goes to everyone in the room. The latest 60 messages are kept with the room; each player can send 5 every 8 seconds, and clicking a name mutes that player on your screen.
+- Chat has a tab for everyone and one per player. Private messages are sent only to the two people involved, and an offline player gets theirs on return. They are not end-to-end encrypted: whoever runs the server could read them in its storage. The room keeps the latest 60 public and 60 private messages; each player can send 5 every 8 seconds, and can mute others from their tab.
 - Rooms are deleted after 24 hours without anyone in them.
 - There are no accounts. A random ID in the browser holds your seat, so rejoin from the same browser.
 - Anyone who can reach the site can create rooms; add a Cloudflare rate-limiting rule on `/api/rooms` before sharing it widely.

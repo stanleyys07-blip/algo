@@ -184,10 +184,10 @@ function connect(code) {
   Net.connect(code, nick.value.trim(), {online: ok => { if (NET) $('lost').hidden = ok || !NET.in; }, fatal: m => { const was = S; NET = null; resetChat(); queue = []; $('lost').hidden = true; store.set('-room', null); if (was) toTitle(); toOnline(m); }, message: onMessage});
 }
 function onMessage(m) {
-  if (!NET) return; NET.in = true;
+  if (!NET) return; NET.in = true; roster(m.people);
   if (m.t === 'lobby') return lobby(m);
   if (m.t === 'chat') return hear(m);
-  if (m.t === 'error') { Sound.no(); if (/^Slow down/.test(m.msg)) { say2(m.msg); if (chat.sent && !$('say').value) $('say').value = chat.sent; return; } return S ? flashHint(m.msg) : banner(m.msg, '', '#ff6a4d'); }
+  if (m.t === 'error') { Sound.no(); if (m.of === 'chat') return refused(m.msg); return S ? flashHint(m.msg) : banner(m.msg, '', '#ff6a4d'); }
   if (m.t === 'status') { if (S && m.turn === (queue.at(-1)?.state ?? S).turn) { setInfo(m); if (mode === 'plan' && m.ready[0]) { mode = 'sent'; setSel(-1); } if (['hq', 'plan', 'sent', 'watch'].includes(mode) && !dragging()) render(); } return; }
   if (m.t === 'turn') { queue.push(m); setInfo(m); if (mode === 'play') $('c-skip')?.click(); else nextTurn(); return; }
   if (m.t === 'state') {
@@ -210,28 +210,43 @@ function lobby(m) {
   $('btn-launch').hidden = !m.host; $('btn-launch').textContent = n < 2 ? 'Start against AI' : `Start with ${n} players`;
 }
 // ---------- chat
-const chat = {open: false, unread: 0, list: [], you: 0, muted: new Set(), sent: '', toast: 0};
-const say2 = m => { $('say').placeholder = m; setTimeout(() => $('say').placeholder = 'Message everyone', 3000); };
-function resetChat() { Object.assign(chat, {open: false, unread: 0, list: [], sent: ''}); chat.muted.clear(); $('say').value = ''; $('toast').hidden = true; drawChat(); }
-function openChat(v, focus = true) { if (v && !NET) return; chat.open = v; if (v) { chat.unread = 0; $('toast').hidden = true; } drawChat(); if (v && focus) $('say').focus({preventScroll: true}); else if (!v) document.activeElement?.blur?.(); }
+// Threads are keyed by the other person's id; 0 is the whole room.
+const chat = {open: false, at: 0, unread: new Map(), list: [], people: [], you: 0, muted: new Set(), drafts: new Map(), sent: null, toast: 0, key: ''};
+const thread = x => x.to == null ? 0 : x.id === chat.you ? x.to : x.id, person = id => chat.people.find(q => q.id === id), hint2 = () => chat.at ? `Message ${person(chat.at)?.name ?? 'player'} privately` : 'Message everyone';
+const say2 = m => { $('say').placeholder = m; setTimeout(() => $('say').placeholder = hint2(), 3000); };
+function resetChat() { Object.assign(chat, {open: false, at: 0, list: [], people: [], sent: null, key: ''}); chat.unread.clear(); chat.muted.clear(); chat.drafts.clear(); $('say').value = ''; $('toast').hidden = true; drawChat(); }
+function openChat(v, focus = true) { if (v && !NET) return; chat.open = v; if (v) { chat.unread.delete(chat.at); $('toast').hidden = true; $('log').dataset.was = ''; } drawChat(); if (v && focus) $('say').focus({preventScroll: true}); else if (!v) document.activeElement?.blur?.(); }
+// Each thread keeps its own unsent text, so a private message can't end up in front of everyone.
+function openThread(id, focus = true) { if (id && !person(id)) id = 0; if (id !== chat.at) { chat.drafts.set(chat.at, $('say').value); chat.at = id; $('say').value = chat.drafts.get(id) || ''; } openChat(true, focus); }
+function roster(list) { if (!list) return; const k = JSON.stringify(list); if (k === chat.key) return; chat.key = k; chat.people = list; if (chat.at && !person(chat.at)) { const o = chat.open; openThread(0, false); if (!o) openChat(false); } drawChat(); }
+function refused(m) { Sound.no(); say2(m); const s = chat.sent; chat.sent = null; if (!s) return; if (s.to === chat.at) { if (!$('say').value) $('say').value = s.text; } else if (!chat.drafts.get(s.to)) chat.drafts.set(s.to, s.text); }
 function hear(m) {
-  chat.you = m.you; const last = chat.list.at(-1)?.n ?? 0, fresh = m.list.filter(x => x.n > last); chat.list = (m.all ? m.list : [...chat.list, ...fresh]).slice(-60);
-  const news = m.all ? [] : fresh.filter(x => x.id !== chat.you && !chat.muted.has(x.id)), x = news.at(-1); if (fresh.some(q => q.id === chat.you)) chat.sent = '';
-  if (x) { Sound.message(); if (!chat.open) { chat.unread += news.length; const t = $('toast'); t.style.setProperty('--c', FACTIONS[x.f].color); t.innerHTML = '<span><b></b> </span>'; t.querySelector('b').textContent = x.name; t.firstChild.append(x.text); t.hidden = false; clearTimeout(chat.toast); chat.toast = setTimeout(() => t.hidden = true, 6000); } }
+  chat.you = m.you; chat.list = m.all ? m.list : [...chat.list, ...m.list].slice(-240); if (!m.all && m.list.some(x => x.id === chat.you)) chat.sent = null;
+  const x = m.all ? null : m.list.filter(x => x.id !== chat.you && !chat.muted.has(x.id)).at(-1);
+  if (x) { const k = thread(x); Sound.message(); if (!chat.open || chat.at !== k) chat.unread.set(k, (chat.unread.get(k) || 0) + 1);
+    if (!chat.open) { const t = $('toast'); t.style.setProperty('--c', FACTIONS[x.f].color); t.innerHTML = '<span><b></b> </span>'; t.querySelector('b').textContent = k ? `${x.name}, privately:` : x.name; t.firstChild.append(x.text); t.hidden = false; t.onclick = () => openThread(k); clearTimeout(chat.toast); chat.toast = setTimeout(() => t.hidden = true, 6000); } }
   drawChat();
 }
+function mute(id) { if (chat.muted.has(id)) chat.muted.delete(id); else { chat.muted.add(id); chat.unread.delete(id); } drawChat(); }
 function drawChat() {
-  $('chat').hidden = !chat.open; document.body.classList.toggle('chatting', chat.open); $('t-chat').hidden = !NET; for (const b of document.querySelectorAll('.chat-btn')) { const n = b.querySelector('b'); n.hidden = !chat.unread; n.textContent = Math.min(99, chat.unread); if (b.id === 't-chat') b.setAttribute('aria-label', chat.unread ? `Chat, ${chat.unread} unread` : 'Chat'); }
-  if (!chat.open) return; const log = $('log'), end = log.scrollHeight - log.scrollTop - log.clientHeight < 40 || !log.children.length || log.dataset.was !== '1', done = new Set(); log.innerHTML = '';
-  for (const x of chat.list) {
-    const mine = x.id === chat.you, off = chat.muted.has(x.id); if (off && done.has(x.id)) continue; done.add(x.id); const p = document.createElement('p'), by = document.createElement(mine ? 'span' : 'button'); by.className = 'by'; by.style.setProperty('--c', FACTIONS[x.f].color); by.textContent = mine ? 'You' : x.name;
-    if (!mine) { by.type = 'button'; by.title = off ? `Unmute ${x.name}` : `Mute ${x.name}`; by.setAttribute('aria-label', by.title); by.onclick = () => { off ? chat.muted.delete(x.id) : chat.muted.add(x.id); drawChat(); }; } if (off) p.className = 'none'; p.append(by, off ? 'is muted. Click the name to unmute.' : x.text); log.append(p);
+  const total = [...chat.unread.values()].reduce((a, b) => a + b, 0), at = chat.at, other = person(at);
+  $('chat').hidden = !chat.open; document.body.classList.toggle('chatting', chat.open); $('t-chat').hidden = !NET; for (const b of document.querySelectorAll('.chat-btn')) { const n = b.querySelector('b'); n.hidden = !total; n.textContent = Math.min(99, total); if (b.id === 't-chat') b.setAttribute('aria-label', total ? `Chat, ${total} unread` : 'Chat'); }
+  if (!chat.open) return;
+  const tabs = $('tabs'), others = chat.people.filter(q => q.id !== chat.you), html = [{id: 0, name: 'Everyone', on: true}, ...others].map(q => { const n = chat.unread.get(q.id) || 0; return `<button type="button" data-id="${+q.id}" aria-pressed="${q.id === at}" class="${q.on ? '' : 'off'}" title="${q.id ? `Private messages with ${esc(q.name)}${q.on ? '' : ', offline'}` : 'Everyone in the room'}" ${q.id ? `style="--c:${FACTIONS[q.f].color}"` : ''}><span>${esc(q.name)}</span>${n ? `<i>${Math.min(99, n)}</i>` : ''}</button>`; }).join('');
+  tabs.hidden = !others.length; if (tabs.dataset.html !== html) { const f = tabs.contains(document.activeElement) ? document.activeElement.dataset.id : null; tabs.dataset.html = html; tabs.innerHTML = html; tabs.querySelectorAll('button').forEach(b => b.onclick = () => { Sound.click(); openThread(+b.dataset.id); }); if (f) tabs.querySelector(`[data-id="${f}"]`)?.focus(); tabs.querySelector('[aria-pressed=true]')?.scrollIntoView({block: 'nearest', inline: 'nearest'}); }
+  $('private').hidden = !at; if (at) { $('private').firstChild.textContent = other?.on ? `Only you and ${other.name} see this` : `${other?.name} is offline and gets this on return`; $('btn-mute').textContent = chat.muted.has(at) ? 'Unmute' : 'Mute'; $('btn-mute').onclick = () => mute(at); }
+  $('f-chat').style.setProperty('--to', at && other ? FACTIONS[other.f].color : ''); if (!at) $('f-chat').style.removeProperty('--to'); $('say').placeholder = hint2(); $('say').setAttribute('aria-label', hint2());
+  const log = $('log'), end = log.scrollHeight - log.scrollTop - log.clientHeight < 40 || log.dataset.was !== at + '-', done = new Set(), note = t => { const p = document.createElement('p'); p.className = 'none'; p.textContent = t; log.append(p); }; log.innerHTML = '';
+  const lines = chat.list.filter(x => thread(x) === at);
+  for (const x of lines) {
+    const mine = x.id === chat.you, off = chat.muted.has(x.id); if (off && done.has(x.id)) continue; done.add(x.id); const p = document.createElement('p'), link = !mine && !at && person(x.id), by = document.createElement(link ? 'button' : 'span'); by.className = 'by'; by.style.setProperty('--c', FACTIONS[x.f].color); by.textContent = mine ? 'You' : x.name;
+    if (link) { by.type = 'button'; by.title = `Message ${x.name} privately`; by.setAttribute('aria-label', by.title); by.onclick = () => openThread(x.id); } if (off) p.className = 'none'; p.append(by, off ? 'is muted.' : x.text); log.append(p);
   }
-  if (!chat.list.length) { const p = document.createElement('p'); p.className = 'none'; p.textContent = 'No messages yet. Everyone in the room can read what you send. Click a name to mute that player.'; log.append(p); }
-  log.dataset.was = '1'; if (end) log.scrollTop = log.scrollHeight;
+  if (!lines.length) note(at ? 'No private messages yet.' : others.length ? 'No messages yet. Pick a name above to talk to one player in private.' : 'No messages yet. Everyone in the room can read what you send here.');
+  log.dataset.was = at + '-'; if (end) log.scrollTop = log.scrollHeight;
 }
-for (const id of ['t-chat', 'lo-chat']) $(id).onclick = () => { Sound.click(); openChat(!chat.open); }; $('toast').onclick = () => openChat(true); $('chat-x').onclick = () => openChat(false);
-$('f-chat').onsubmit = e => { e.preventDefault(); const t = $('say').value.trim(); if (!t) return; if (!Net.send({t: 'chat', text: t})) return $('lost').hidden = false; chat.sent = t; $('say').value = ''; $('say').focus(); };
+for (const id of ['t-chat', 'lo-chat']) $(id).onclick = () => { Sound.click(); openChat(!chat.open); }; $('chat-x').onclick = () => openChat(false);
+$('f-chat').onsubmit = e => { e.preventDefault(); const t = $('say').value.trim(); if (!t) return; if (!Net.send({t: 'chat', text: t, ...(chat.at ? {to: chat.at} : {})})) return $('lost').hidden = false; chat.sent = {to: chat.at, text: t}; $('say').value = ''; chat.drafts.delete(chat.at); $('say').focus(); };
 $('say').onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') openChat(false); };
 $('btn-online').onclick = () => { Sound.click(); toOnline(); if (!nick.value) nick.focus(); }; $('online-back').onclick = () => { Sound.click(); const inRoom = NET; toTitle(); if (inRoom) toOnline(); }; $('btn-launch').onclick = () => Net.send({t: 'start'});
 $('f-join').onsubmit = e => { e.preventDefault(); connect(codeIn.value); }; $('f-create').onsubmit = async e => { e.preventDefault(); if (!nick.value.trim()) { nick.focus(); return say('Enter a name so your friends know who you are.'); } $('btn-create').disabled = true; say(''); try { connect(await Net.create()); } catch { say('Could not reach the server. Try again in a moment.'); } $('btn-create').disabled = false; };
