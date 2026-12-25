@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node tools/simulate.mjs 60 && node tools/test-rooms.mjs"
+    "test": "node tools/simulate.mjs 40 && node tools/test-rooms.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.177.0"

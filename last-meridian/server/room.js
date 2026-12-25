@@ -6,9 +6,10 @@ const clean = (s, n = 16) => [...String(s ?? '').slice(0, 2000).replace(/\s+/g, 
 const blank = () => ({deploy: {}, moves: [], ops: []}), used = o => o && (o.moves.length || o.ops.length || Object.keys(o.deploy).length);
 
 export class Room {
-  // io: {now(), send(personId, message), online(personId) -> bool, seed()}
-  constructor(LM, G, io, data) { this.LM = LM; this.G = G; this.io = io; this.d = data; }
-  static fresh(code, now) { return {v: 1, code, phase: 'lobby', opts: {ai: 2, diff: 'veteran', goal: 60, fog: false, timer: 120}, people: [], host: null, S: null, drafts: [], ready: [], deadline: 0, touched: now, next: 1, chat: []}; }
+  // boards: rules engine per map id. io: {now(), send(personId, message), online(personId) -> bool, seed()}
+  constructor(LM, boards, io, data) { this.LM = LM; this.boards = boards; this.io = io; this.d = data; this.d.opts.map ??= 'world'; }
+  get G() { return this.boards[this.d.opts.map]; }
+  static fresh(code, now) { return {v: 1, code, phase: 'lobby', opts: {map: 'world', ai: 2, diff: 'veteran', goal: 60, fog: false, timer: 120}, people: [], host: null, S: null, drafts: [], ready: [], deadline: 0, touched: now, next: 1, chat: []}; }
   person(id) { return this.d.people.find(q => q.id === id); }
   seat(id) { return this.d.people.findIndex(q => q.id === id); }
   here(q) { return !q.left && this.io.online(q.id); }
@@ -41,7 +42,7 @@ export class Room {
     if (d.phase === 'lobby') {
       if (m.t === 'faction') { if (!this.LM.FACTIONS[m.f] || !Number.isInteger(m.f)) return; if (d.people.some(x => x !== q && x.f === m.f)) return no('Someone already picked that faction.'); q.f = m.f; return this.lobby(); }
       if (d.host !== id) return;
-      if (m.t === 'opts' && m.opts) { const o = m.opts, w = d.opts; if (Number.isInteger(o.ai) && o.ai >= 0) w.ai = o.ai; if (Object.hasOwn(this.LM.DIFF, o.diff)) w.diff = o.diff; if ([45, 60, 100].includes(o.goal)) w.goal = o.goal; if (typeof o.fog === 'boolean') w.fog = o.fog; if (TIMERS.includes(o.timer)) w.timer = o.timer; this.fit(); return this.lobby(); }
+      if (m.t === 'opts' && m.opts) { const o = m.opts, w = d.opts; if (typeof o.map === 'string' && Object.hasOwn(this.boards, o.map)) w.map = o.map; if (Number.isInteger(o.ai) && o.ai >= 0) w.ai = o.ai; if (Object.hasOwn(this.LM.DIFF, o.diff)) w.diff = o.diff; if ([45, 60, 100].includes(o.goal)) w.goal = o.goal; if (typeof o.fog === 'boolean') w.fog = o.fog; if (TIMERS.includes(o.timer)) w.timer = o.timer; this.fit(); return this.lobby(); }
       if (m.t === 'start') return this.start(); return;
     }
     if (d.phase === 'over') { if (m.t === 'again' && d.host === id) { Object.assign(d, {phase: 'lobby', S: null, drafts: [], ready: [], deadline: 0}); d.people = d.people.filter(x => this.here(x)); this.fit(); this.lobby(); } return; }
@@ -93,7 +94,7 @@ export class Room {
   advance() {
     const d = this.d; if (!this.playing() || !d.people.some(q => this.here(q))) return; const late = d.deadline && this.io.now() >= d.deadline;
     const waiting = d.people.some((q, p) => d.S.players[p].alive && !this.absent(q) && !(d.phase === 'hq' ? this.G.settled(d.S, p) : d.ready[p])); if (waiting && !late) return;
-    if (d.phase === 'hq') { this.G.fillHQs(d.S); d.S.history.push(this.G.counts(d.S)); d.phase = 'plan'; d.ready = []; d.drafts = []; this.clock(4000); d.people.forEach(q => this.sendState(q.id)); return this.status(); }
+    if (d.phase === 'hq') { this.G.fillHQs(d.S); d.phase = 'plan'; d.ready = []; d.drafts = []; this.clock(4000); d.people.forEach(q => this.sendState(q.id)); return this.status(); }
     this.resolve();
   }
   resolve() {

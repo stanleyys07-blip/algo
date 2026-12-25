@@ -5,9 +5,10 @@ export function viewState(G, S, p, names) {
   const over = S.winner != null, open = over || !S.fog || !S.players[p].alive, vis = open ? null : G.visible(S, p), see = t => !vis || vis[t];
   const placing = !G.settled(S, p) && S.fog && !over; // rivals' starts stay hidden while you choose
   return {
-    v: 1, turn: S.turn, diff: S.diff, goal: S.goal, fog: !open, winner: rot(S.winner),
+    v: 1, map: G.id, turn: S.turn, diff: S.diff, goal: S.goal, fog: !open, winner: rot(S.winner),
     owner: S.owner.map((o, t) => placing ? (o === p ? 0 : -1) : see(t) ? rot(o) : -1), army: S.army.map((a, t) => see(t) || placing ? a : 0),
     pacts: (S.pacts || []).filter(x => x.a === p || x.b === p).map(x => ({a: 0, b: rot(x.a === p ? x.b : x.a), ends: x.ends || null})), // only ever your own
+    ...(S.winner != null && S.log ? {log: S.log.map(x => ({o: [...x.o].map(c => c === '.' ? c : rot(+c)).join(''), a: x.a, e: x.e.map(k => k[0] === 'z' ? ['z', rot(k[1]), k[2]] : [k[0], rot(k[1]), rot(k[2]), ...k.slice(3)])}))} : {}), // the whole match, only once it is over
     counts: rotate(G.counts(S), p), history: S.history.map(h => rotate(h, p)),
     players: S.players.map((_, i) => { const q = S.players[back(i)]; return {f: q.f, human: q.human, alive: q.alive, name: names[back(i)], intel: i === 0 ? q.intel : 0, hq: q.hq >= 0 && (placing ? i === 0 : see(q.hq)) ? q.hq : -1, ...(i === 0 ? {stats: q.stats, ...(q.picks ? {picks: q.picks.map(x => x.t)} : {})} : {})}; }),
   };

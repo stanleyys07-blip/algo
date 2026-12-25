@@ -1,0 +1,307 @@
+# Regional maps for build_region.py.
+# map: id | name | short text | source | lon0 lon1 lat0 lat1 (frame) | width in map units | texture width | elevation tile zoom | relief
+# zone: id | name | bonus      then its territories: id | name | parts separated by ;
+# sea: extra links across water    cut: neighbours to remove
+# Parts are district or constituency names. For source "asia" they are COUNTRY/filter, first match wins.
+
+map malaysia | Malaysia | The whole country, from Perlis to Tawau, split by the South China Sea. | district | 98.6 120.2 0.2 8.2 | 200 | 6144 | 9 | 1.7
+zone utara | Northern States | 4
+perlis | Perlis | Perlis; Kubang Pasu
+langkawi | Langkawi | Langkawi
+kedah | Alor Setar | Kota Setar; Pokok Sena; Padang Terap; Pendang; Yan
+baling | Baling | Sik; Baling
+kulim | Kuala Muda | Kuala Muda; Kulim; Bandar Baharu
+penang | Penang | Timur Laut; Barat Daya; Seberang Perai Utara; Seberang Perai Tengah; Seberang Perai Selatan
+zone perak | Perak | 3
+huluperak | Hulu Perak | Hulu Perak
+taiping | Taiping | Larut Dan Matang; Selama; Kerian; Kuala Kangsar
+ipoh | Ipoh | Kinta; Kampar; Perak Tengah
+lowerperak | Lower Perak | Manjung; Hilir Perak; Bagan Datuk; Batang Padang; Muallim
+zone timur | East Coast | 3
+kotabharu | Kota Bharu | Tumpat; Kota Bharu; Bachok; Pasir Mas; Tanah Merah; Machang; Pasir Puteh; Jeli
+guamusang | Gua Musang | Gua Musang; Kecil Lojing; Kuala Krai
+terengganu | Kuala Terengganu | Besut; Setiu; Kuala Nerus; Kuala Terengganu; Marang; Hulu Terengganu
+kemaman | Kemaman | Dungun; Kemaman
+zone pahang | Pahang | 4
+raub | Raub & Lipis | Cameron Highlands; Lipis; Raub; Bentong
+jerantut | Jerantut | Jerantut
+temerloh | Temerloh | Temerloh; Maran; Bera
+kuantan | Kuantan | Kuantan; Pekan
+rompin | Rompin | Rompin
+zone lembah | Klang Valley | 3
+selangor | Hulu Selangor | Sabak Bernam; Kuala Selangor; Ulu Selangor
+kl | Kuala Lumpur | W.P. Kuala Lumpur; Gombak; Petaling; Ulu Langat; W.P. Putrajaya
+klang | Klang | Klang; Kuala Langat; Sepang
+zone selatan | Southern States | 5
+seremban | Negeri Sembilan | Jelebu; Seremban; Port Dickson; Kuala Pilah; Jempol; Rembau; Tampin
+melaka | Melaka | Melaka Tengah; Alor Gajah; Jasin
+muar | Muar | Muar; Tangkak; Segamat
+kluang | Batu Pahat | Batu Pahat; Kluang; Pontian
+mersing | Mersing | Mersing
+jb | Johor Bahru | Johor Bahru; Kulai; Kota Tinggi
+zone kuching | Kuching | 2
+kuchingc | Kuching | Kuching; Bau; Lundu
+samarahan | Samarahan | Samarahan; Asajaya; Serian; Tebedu; Simunjan
+sriaman | Sri Aman | Sri Aman; Lubok Antu; Betong; Pusa; Saratok; Kabong
+zone rajang | Rajang | 4
+sarikei | Sarikei | Sarikei; Maradong; Julau; Pakan
+sibu | Sibu | Sibu; Selangau; Kanowit
+mukah | Mukah | Mukah; Dalat; Matu; Daro; Tanjung Manis
+kapit | Kapit | Kapit; Song
+belaga | Belaga | Belaga; Bukit Mabong
+zone utaraswk | Northern Sarawak | 4
+bintulu | Bintulu | Bintulu; Tatau; Sebauh
+miri | Miri | Miri; Subis; Beluru
+baram | Baram | Marudi; Telang Usan
+limbang | Limbang | Limbang; Lawas
+zone sabahw | West Sabah | 4
+beaufort | Beaufort & Labuan | W.P. Labuan; Beaufort; Kuala Penyu; Sipitang; Tenom
+kk | Kota Kinabalu | Kota Kinabalu; Penampang; Putatan; Papar; Tuaran
+kudat | Kudat | Kudat; Kota Marudu; Pitas; Kota Belud
+ranau | Kinabalu | Ranau; Tambunan
+keningau | Keningau | Keningau; Nabawan
+zone sabahe | East Sabah | 3
+sandakan | Sandakan | Sandakan; Beluran; Telupid
+kinabatangan | Kinabatangan | Kinabatangan; Tongod
+lahaddatu | Lahad Datu | Lahad Datu; Kunak; Semporna
+tawau | Tawau | Tawau; Kalabakan
+sea langkawi perlis, langkawi kedah, langkawi penang, jb kuchingc, mersing kuchingc, rompin sarikei, terengganu kudat, kuantan mukah
+
+map semenanjung | Peninsular Malaysia | Eleven states and Kuala Lumpur, with the Titiwangsa mountains down the middle. | district | 98.4 105.8 0.95 7.0 | 130 | 5120 | 10 | 1.7
+zone kedah | Kedah & Perlis | 5
+perlis | Perlis | Perlis
+langkawi | Langkawi | Langkawi
+kubangpasu | Kubang Pasu | Kubang Pasu
+alorsetar | Alor Setar | Kota Setar; Pokok Sena
+padangterap | Padang Terap | Padang Terap
+pendang | Pendang & Sik | Pendang; Sik
+kualamuda | Sungai Petani | Kuala Muda; Yan
+baling | Baling | Baling
+zone penang | Penang | 3
+georgetown | Penang Island | Timur Laut; Barat Daya
+butterworth | Seberang Perai | Seberang Perai Utara; Seberang Perai Tengah; Seberang Perai Selatan
+kulim | Kulim | Kulim; Bandar Baharu
+zone perak | Perak | 5
+huluperak | Hulu Perak | Hulu Perak
+taiping | Taiping | Larut Dan Matang; Selama
+kerian | Kerian | Kerian
+kangsar | Kuala Kangsar | Kuala Kangsar
+ipoh | Ipoh | Kinta; Kampar
+manjung | Manjung | Manjung; Perak Tengah
+telukintan | Teluk Intan | Hilir Perak; Bagan Datuk
+tapah | Batang Padang | Batang Padang; Muallim
+zone kelantan | Kelantan | 4
+kotabharu | Kota Bharu | Tumpat; Kota Bharu; Bachok
+pasirmas | Pasir Mas | Pasir Mas; Tanah Merah
+machang | Machang | Machang; Pasir Puteh
+jeli | Jeli | Jeli
+krai | Kuala Krai | Kuala Krai
+guamusang | Gua Musang | Gua Musang; Kecil Lojing
+zone terengganu | Terengganu | 4
+besut | Besut | Besut
+setiu | Setiu | Setiu
+kualatrg | Kuala Terengganu | Kuala Nerus; Kuala Terengganu; Marang
+huluterengganu | Hulu Terengganu | Hulu Terengganu
+dungun | Dungun | Dungun
+kemaman | Kemaman | Kemaman
+zone pahangb | West Pahang | 4
+cameron | Cameron Highlands | Cameron Highlands
+lipis | Lipis | Lipis
+raub | Raub | Raub
+bentong | Bentong | Bentong
+jerantut | Jerantut | Jerantut
+zone pahangt | East Pahang | 5
+temerloh | Temerloh | Temerloh
+maran | Maran | Maran
+bera | Bera | Bera
+kuantan | Kuantan | Kuantan
+pekan | Pekan | Pekan
+rompin | Rompin | Rompin
+zone lembah | Klang Valley | 6
+sabak | Kuala Selangor | Sabak Bernam; Kuala Selangor
+huluselangor | Hulu Selangor | Ulu Selangor
+gombak | Gombak | Gombak
+kl | Kuala Lumpur | W.P. Kuala Lumpur
+petaling | Petaling | Petaling
+klang | Klang | Klang
+hululangat | Hulu Langat | Ulu Langat
+sepang | Sepang | Kuala Langat; Sepang; W.P. Putrajaya
+zone negeri | Negeri Sembilan & Melaka | 5
+jelebu | Jelebu | Jelebu
+seremban | Seremban | Seremban; Port Dickson
+pilah | Kuala Pilah | Kuala Pilah
+jempol | Jempol | Jempol
+tampin | Tampin | Tampin; Rembau
+alorgajah | Alor Gajah | Alor Gajah
+melaka | Melaka | Melaka Tengah; Jasin
+zone johor | Johor | 5
+segamat | Segamat | Segamat
+muar | Muar | Muar; Tangkak
+batupahat | Batu Pahat | Batu Pahat
+kluang | Kluang | Kluang
+mersing | Mersing | Mersing
+kotatinggi | Kota Tinggi | Kota Tinggi
+pontian | Pontian | Pontian
+jb | Johor Bahru | Johor Bahru; Kulai
+sea langkawi perlis, langkawi alorsetar, langkawi georgetown, georgetown butterworth, georgetown kualamuda, telukintan klang, kemaman mersing
+
+map borneo | Sabah & Sarawak | East Malaysia's rivers and rainforest, with Mount Kinabalu in the north. | district | 109.0 119.9 0.5 7.6 | 150 | 5120 | 9 | 1.6
+zone kuching | Kuching | 3
+lundu | Lundu & Bau | Lundu; Bau
+kuching | Kuching | Kuching
+samarahan | Samarahan | Samarahan; Asajaya; Simunjan
+serian | Serian | Serian; Tebedu
+zone betong | Sri Aman & Betong | 3
+sriaman | Sri Aman | Sri Aman
+lubokantu | Lubok Antu | Lubok Antu
+betong | Betong | Betong; Pusa
+saratok | Saratok | Saratok; Kabong
+zone delta | Rajang Delta | 5
+sarikei | Sarikei | Sarikei; Maradong
+julau | Julau | Julau; Pakan
+sibu | Sibu | Sibu
+matu | Matu & Daro | Matu; Daro; Tanjung Manis
+mukah | Mukah | Mukah; Dalat
+selangau | Selangau | Selangau
+zone kapit | Upper Rajang | 4
+kanowit | Kanowit | Kanowit
+song | Song | Song
+kapit | Kapit | Kapit
+mabong | Bukit Mabong | Bukit Mabong
+belaga | Belaga | Belaga
+zone bintulu | Bintulu & Miri | 4
+tatau | Tatau | Tatau
+bintulu | Bintulu | Bintulu
+sebauh | Sebauh | Sebauh
+subis | Niah | Subis
+miri | Miri | Miri
+beluru | Beluru | Beluru
+zone baram | Baram & Limbang | 3
+marudi | Marudi | Marudi
+telangusan | Ulu Baram | Telang Usan
+limbang | Limbang | Limbang
+lawas | Lawas | Lawas
+zone interior | Interior Sabah | 5
+labuan | Labuan | W.P. Labuan
+beaufort | Beaufort | Beaufort; Kuala Penyu
+sipitang | Sipitang | Sipitang
+tenom | Tenom | Tenom
+keningau | Keningau | Keningau; Tambunan
+nabawan | Nabawan | Nabawan
+zone west | West Coast | 3
+papar | Papar | Papar
+kk | Kota Kinabalu | Kota Kinabalu; Penampang; Putatan; Tuaran
+belud | Kota Belud | Kota Belud
+ranau | Mount Kinabalu | Ranau
+zone kudat | Kudat | 2
+kudat | Kudat | Kudat
+marudu | Kota Marudu | Kota Marudu
+pitas | Pitas | Pitas
+zone sandakan | Sandakan | 3
+beluran | Beluran | Beluran
+tongod | Tongod | Telupid; Tongod
+sandakan | Sandakan | Sandakan
+kinabatangan | Kinabatangan | Kinabatangan
+zone tawau | Tawau | 3
+lahaddatu | Lahad Datu | Lahad Datu
+semporna | Semporna | Kunak; Semporna
+tawau | Tawau | Tawau
+kalabakan | Kalabakan | Kalabakan
+sea labuan beaufort, labuan sipitang, labuan lawas, labuan miri, sandakan pitas, matu lundu
+
+map klang | Klang Valley | Kuala Lumpur and its suburbs, by constituency. Small and quick. | seat | 100.98 102.12 2.52 3.52 | 126 | 4608 | 12 | 3.2
+zone klutara | North Kuala Lumpur | 4
+kepong | Kepong | P.114
+batu | Batu | P.115
+segambut | Segambut | P.117
+wangsamaju | Wangsa Maju | P.116
+setiawangsa | Setiawangsa | P.118
+zone klpusat | Central Kuala Lumpur | 5
+titiwangsa | Titiwangsa | P.119
+bukitbintang | Bukit Bintang | P.120
+lembahpantai | Lembah Pantai | P.121
+seputeh | Seputeh | P.122
+cheras | Cheras | P.123
+btr | Bandar Tun Razak | P.124
+zone ampang | Ampang & Gombak | 3
+selayang | Selayang | P.097
+gombak | Gombak | P.098
+ampang | Ampang | P.099
+pandan | Pandan | P.100
+hululangat | Hulu Langat | P.101
+zone petaling | Petaling | 5
+pj | Petaling Jaya | P.105
+damansara | Damansara | P.106
+sungaibuloh | Sungai Buloh | P.107
+subang | Subang | P.104
+puchong | Puchong | P.103
+shahalam | Shah Alam | P.108
+zone klang | Klang Coast | 3
+kualaselangor | Kuala Selangor | P.096
+kapar | Kapar | P.109
+klang | Klang | P.110
+kotaraja | Kota Raja | P.111
+kualalangat | Kuala Langat | P.112
+zone selatan | Southern Corridor | 2
+sepang | Sepang | P.113
+bangi | Bangi | P.102
+putrajaya | Putrajaya | P.125
+
+map asean | Southeast Asia | Eleven countries, from the Irrawaddy to New Guinea, with sea lanes everywhere. | asia | 90.6 142.4 -11.8 29.0 | 140 | 5120 | 7 | 1.3
+zone burma | Myanmar | 3
+kachin | Kachin & Sagaing | MMR/Kachin; MMR/Sagaing; MMR/Chin
+shan | Shan States | MMR/Shan; MMR/Kayah
+mandalay | Mandalay | MMR/Mandalay; MMR/Magway; MMR/Rakhine
+yangon | Yangon | MMR/Bago; MMR/Yangon; MMR/Ayeyarwady
+tenasserim | Tenasserim | MMR/*
+zone siam | Thailand | 3
+chiangmai | Chiang Mai | THA/#Northern; THA/Tak; THA/Phitsanulok; THA/Sukhothai; THA/Kamphaeng Phet
+isan | Isan | THA/#Northeastern
+siam_s | Southern Thailand | THA/#Southern
+bangkok | Bangkok | THA/*
+zone mekong | Indochina | 5
+hanoi | Hanoi | VNM/lat>19.9
+hue | Hue | VNM/lat>14.3
+saigon | Saigon | VNM/*
+laos_n | Luang Prabang | LAO/lat>18
+laos_s | Southern Laos | LAO/*
+cambodia | Cambodia | KHM/*
+zone malaysia | Malaysia | 4
+malaya_n | Northern Malaya | MYS/Perlis; MYS/Kedah; MYS/Pulau Pinang; MYS/Perak
+malaya_e | East Coast | MYS/Kelantan; MYS/Terengganu; MYS/Pahang
+malaya_s | Kuala Lumpur & Johor | MYS/Selangor; MYS/Kuala Lumpur; MYS/Putrajaya; MYS/Negeri Sembilan; MYS/Melaka; MYS/Johor; SGP/*
+sarawak | Sarawak & Brunei | MYS/Sarawak; BRN/*
+sabah | Sabah | MYS/*
+zone luzon | Luzon | 2
+luzon_n | Northern Luzon | PHL/#Ilocos; PHL/#Cagayan Valley; PHL/#Cordillera
+manila | Manila | PHL/#Central Luzon; PHL/#National Capital; PHL/#CALABARZON
+bicol | Bicol | PHL/#Bicol
+zone visayas | Southern Philippines | 3
+palawan | Palawan & Mindoro | PHL/#MIMAROPA
+visayas | Visayas | PHL/#Visayas
+zamboanga | Zamboanga | PHL/#Zamboanga; PHL/#ARMM
+davao | Mindanao | PHL/*
+zone sumatra | Sumatra | 4
+aceh | Aceh | IDN/Aceh
+medan | North Sumatra | IDN/Sumatera Utara
+riau | Riau | IDN/Riau; IDN/Kepulauan Riau
+padang | West Sumatra | IDN/Sumatera Barat; IDN/Jambi; IDN/Bengkulu
+palembang | South Sumatra | IDN/Sumatera Selatan; IDN/Lampung; IDN/Bangka-Belitung
+zone java | Java & the Lesser Sundas | 4
+jakarta | Jakarta | IDN/Jakarta Raya; IDN/Banten; IDN/Jawa Barat
+semarang | Central Java | IDN/Jawa Tengah; IDN/Yogyakarta
+surabaya | East Java | IDN/Jawa Timur
+bali | Bali & Lombok | IDN/Bali; IDN/Nusa Tenggara Barat
+timor | Timor & Flores | IDN/Nusa Tenggara Timur; TLS/*
+zone kalimantan | Kalimantan | 2
+pontianak | West Kalimantan | IDN/Kalimantan Barat
+banjarmasin | South Kalimantan | IDN/Kalimantan Tengah; IDN/Kalimantan Selatan
+samarinda | East Kalimantan | IDN/Kalimantan Timur
+zone spice | Sulawesi & the Spice Islands | 5
+manado | North Sulawesi | IDN/Sulawesi Utara; IDN/Gorontalo
+palu | Central Sulawesi | IDN/Sulawesi Tengah; IDN/Sulawesi Barat
+makassar | South Sulawesi | IDN/Sulawesi Selatan; IDN/Sulawesi Tenggara
+maluku | Maluku | IDN/Maluku; IDN/Maluku Utara
+papua_w | West Papua | IDN/Papua Barat
+papua | Papua | IDN/*
+sea aceh malaya_n, medan malaya_n, riau malaya_s, malaya_s pontianak, malaya_e sarawak, malaya_e saigon, siam_s aceh, palembang jakarta, palembang pontianak, jakarta pontianak, surabaya bali, surabaya banjarmasin, bali timor, bali makassar, timor maluku, samarinda palu, banjarmasin makassar, sabah zamboanga, sabah palawan, palawan manila, palawan visayas, bicol visayas, visayas davao, visayas zamboanga, davao manado, manado maluku, palu maluku, maluku papua_w, hue luzon_n, saigon sarawak, luzon_n manila, manila bicol

@@ -1,7 +1,7 @@
 /* Last Meridian rules engine. No DOM: runs in the page and in node (tools/simulate.mjs). */
 (function (root) {
 const FACTIONS = [
-  {id: 'halcyon', name: 'Halcyon Compact', color: '#3d8bff', perk: 'Logistics network', text: '+3 reinforcements every turn.'},
+  {id: 'halcyon', name: 'Halcyon Compact', color: '#3d8bff', perk: 'Logistics network', text: '+3 reinforcements a turn (+1 in Klang Valley).'},
   {id: 'ember', name: 'Ember Legion', color: '#f0433a', perk: 'Shock doctrine', text: 'Attacks hit 10% harder.'},
   {id: 'sylvan', name: 'Sylvan Guard', color: '#4cc26a', perk: 'Deep defences', text: 'Defenders are 15% tougher.'},
   {id: 'auric', name: 'Auric Dominion', color: '#f5b52e', perk: 'War economy', text: 'Each full theatre pays +2 extra.'},
@@ -55,14 +55,26 @@ function create(MAP) {
       const roomy = open.filter(i => nb[i].filter(j => s.owner[j] < 0).length >= 2);
       settle(s, p, (roomy.length ? roomy : open).map(i => [Math.min(d[i], 4) * 2 - zones[zoneOf[i]].t.length * .35 + rng(s) * 2.5 + (near ? (zoneOf[i] === zoneOf[hq] ? 2 : 0) + (near[i] === 1 ? 2 : 0) : 0), i]).sort((a, b) => b[0] - a[0])[0][1]);
     }
-    s.players.forEach(q => delete q.picks); s.history.push(counts(s));
+    s.players.forEach(q => delete q.picks); s.history.push(counts(s)); s.log = [frame(s)];
+  }
+  /* Replays: s.log[k] is the board at the start of turn k + 1. o is one character per territory, a the garrisons, e what stood out on the way there. */
+  const frame = (s, e = []) => ({o: s.owner.map(o => o < 0 ? '.' : o).join(''), a: s.army.slice(), e});
+  const record = s => ({v: 1, map: MAP.id, goal: s.goal, winner: s.winner, players: s.players.map(q => ({f: q.f, name: q.name || null, hq: q.hq})), log: s.log});
+  // Links can be edited by anyone, so nothing in one is trusted: returns a clean copy, or null.
+  function checkReplay(r) {
+    const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi; if (!r || r.v !== 1 || r.map !== MAP.id || ![45, 60, 100].includes(r.goal) || !Array.isArray(r.players) || !Array.isArray(r.log)) return null;
+    const P = r.players.length; if (P < 2 || P > FACTIONS.length || !int(r.winner, 0, P - 1) || !int(r.log.length, 1, 1000)) return null;
+    const players = r.players.map(q => q && int(q.f, 0, FACTIONS.length - 1) && int(q.hq, 0, N - 1) ? {f: q.f, hq: q.hq, name: typeof q.name === 'string' ? [...q.name.replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '')].slice(0, 16).join('') || null : null} : null); if (players.includes(null) || new Set(players.map(q => q.f)).size !== P) return null;
+    const log = r.log.map(x => { if (!x || typeof x.o !== 'string' || x.o.length !== N || [...x.o].some(c => c !== '.' && !(c >= '0' && c < String(P))) || !Array.isArray(x.a) || x.a.length !== N || !x.a.every(n => int(n, 0, 1e6)) || !Array.isArray(x.e) || x.e.length > 99) return null;
+      const e = x.e.map(k => !Array.isArray(k) ? null : k[0] === 'z' && int(k[1], 0, P - 1) && int(k[2], 0, zones.length - 1) ? k.slice(0, 3) : k[0] === 'h' && int(k[1], 0, P - 1) && int(k[2], 0, P - 1) && int(k[3], 0, N - 1) ? k.slice(0, 4) : k[0] === 'x' && int(k[1], 0, P - 1) && int(k[2], 0, P - 1) ? k.slice(0, 3) : null); return e.includes(null) ? null : {o: x.o, a: x.a.slice(), e}; });
+    return log.includes(null) ? null : {v: 1, map: MAP.id, goal: r.goal, winner: r.winner, players, log};
   }
   const fac = (s, p) => p < 0 ? null : FACTIONS[s.players[p].f].id;
   const counts = s => s.players.map((_, p) => s.owner.reduce((n, o) => n + (o === p), 0));
   const holds = (s, p, z) => zones[z].t.every(i => s.owner[i] === p);
   function income(s, p) {
     const land = Math.floor(counts(s)[p] / 3), z = zones.reduce((n, q, i) => n + (holds(s, p, i) ? q.bonus + (fac(s, p) === 'auric' ? 2 : 0) : 0), 0);
-    const hq = s.players.reduce((n, q) => n + (q.hq >= 0 && s.owner[q.hq] === p ? HQ_INCOME : 0), 0), perk = fac(s, p) === 'halcyon' ? 3 : 0;
+    const hq = s.players.reduce((n, q) => n + (q.hq >= 0 && s.owner[q.hq] === p ? HQ_INCOME : 0), 0), perk = fac(s, p) === 'halcyon' ? N < 40 ? 1 : 3 : 0;
     const raw = 5 + land + z + hq + perk, mul = s.players[p].human ? 1 : DIFF[s.diff].income;
     return {total: counts(s)[p] ? Math.max(3, Math.round(raw * mul)) : 0, base: 5, land, zones: z, hq, perk};
   }
@@ -121,7 +133,7 @@ function create(MAP) {
     const c = counts(s), alive = s.players.map((q, p) => p).filter(p => s.players[p].alive), top = alive.reduce((a, b) => c[b] > c[a] ? b : a, alive[0]);
     if (alive.length === 1 || c[top] >= goalCount(s)) s.winner = top;
     else if (s.players.some(q => q.human) && !s.players.some(q => q.human && q.alive)) s.winner = top;
-    s.turn++; s.history.push(c); if (s.pacts) s.pacts = s.pacts.filter(x => s.players[x.a].alive && s.players[x.b].alive && alive.length > 2 && !(x.ends && s.turn > x.ends));
+    s.turn++; s.history.push(c); s.log?.push(frame(s, ev.flatMap(e => e.type === 'zone' ? [['z', e.p, e.z]] : e.type === 'out' ? [['x', e.p, e.by]] : e.hqFell >= 0 ? [['h', e.p, e.hqFell, e.to]] : []))); if (s.pacts) s.pacts = s.pacts.filter(x => s.players[x.a].alive && s.players[x.b].alive && alive.length > 2 && !(x.ends && s.turn > x.ends));
     if (s.winner != null) push({type: 'win', p: s.winner});
     return ev;
   }
@@ -189,7 +201,7 @@ function create(MAP) {
     return out;
   }
   function visible(s, p) { if (!s.fog || s.winner != null) return Array(N).fill(true); const q = allyOf(s, p), ours = o => o === p || (q >= 0 && o === q), v = s.owner.map(ours); s.owner.forEach((o, i) => { if (ours(o)) nb[i].forEach(j => v[j] = true); }); return v; }
-  return {T, N, idx, nb, zones, zoneOf, isSea, terrain, newGame, placeHQs, fillHQs, canSettle, settle, unsettle, settled, PICKS, autoDeploy, sanitize, counts, holds, income, opCost, defence, clash, needed, resolve, goalCount, think, visible, pactOf, allyOf, allied, hops};
+  return {id: MAP.id, name: MAP.name, record, checkReplay, T, N, idx, nb, zones, zoneOf, isSea, terrain, newGame, placeHQs, fillHQs, canSettle, settle, unsettle, settled, PICKS, autoDeploy, sanitize, counts, holds, income, opCost, defence, clash, needed, resolve, goalCount, think, visible, pactOf, allyOf, allied, hops};
 }
 root.LM = {FACTIONS, OPS, DIFF, MAX_INTEL, create};
 })(typeof window === 'undefined' ? globalThis : window);

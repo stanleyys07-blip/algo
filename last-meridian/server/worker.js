@@ -2,9 +2,14 @@
 import {DurableObject} from 'cloudflare:workers';
 import './globals.js';
 import '../assets/map.js';
+import '../assets/maps/malaysia/map.js';
+import '../assets/maps/semenanjung/map.js';
+import '../assets/maps/borneo/map.js';
+import '../assets/maps/klang/map.js';
+import '../assets/maps/asean/map.js';
 import '../js/rules.js';
 import {Room} from './room.js';
-const LM = globalThis.LM, G = LM.create(globalThis.MAP), ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', MAX = 48 * 1024;
+const LM = globalThis.LM, boards = Object.fromEntries(Object.entries(globalThis.MAPS).map(([k, m]) => [k, LM.create(m)])), ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', MAX = 48 * 1024;
 const json = (o, status = 200) => Response.json(o, {status, headers: {'cache-control': 'no-store'}});
 const newCode = () => { let s = ''; while (s.length < 5) { const b = crypto.getRandomValues(new Uint8Array(1))[0]; if (b < 248) s += ALPHA[b % ALPHA.length]; } return s; };
 
@@ -26,10 +31,10 @@ export class MatchRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env); ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.io = {now: () => Date.now(), seed: () => crypto.getRandomValues(new Int32Array(1))[0], online: id => this.sockets(id).length > 0, send: (id, m) => { const s = JSON.stringify(m); for (const w of this.sockets(id)) try { w.send(s); } catch {} }};
-    ctx.blockConcurrencyWhile(async () => { const d = await ctx.storage.get('room'); this.room = d ? new Room(LM, G, this.io, d) : null; });
+    ctx.blockConcurrencyWhile(async () => { const d = await ctx.storage.get('room'); this.room = d ? new Room(LM, boards, this.io, d) : null; });
   }
   sockets(id) { return this.ctx.getWebSockets('p' + id).filter(w => w.readyState === 1 && !w.deserializeAttachment()?.dead); }
-  async create(code) { if (this.room) return false; this.room = new Room(LM, G, this.io, Room.fresh(code, Date.now())); await this.save(); return true; }
+  async create(code) { if (this.room) return false; this.room = new Room(LM, boards, this.io, Room.fresh(code, Date.now())); await this.save(); return true; }
   async save() { if (!this.room) return; await this.ctx.storage.put('room', this.room.d); const t = this.room.nextWake(); if (t == null) await this.ctx.storage.deleteAlarm(); else await this.ctx.storage.setAlarm(t); }
   async fetch(req) {
     const [client, ws] = Object.values(new WebSocketPair()), done = () => new Response(null, {status: 101, webSocket: client, headers: {'sec-websocket-protocol': 'meridian'}});

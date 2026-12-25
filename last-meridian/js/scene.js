@@ -1,20 +1,24 @@
-/* The war table: terrain, sea, armies, effects and camera. window.Scene.create(canvas, overlay, G, assets) */
+/* The war table: terrain, sea, armies, effects and camera. window.Scene.create(canvas, overlay, G, map, onProgress) */
 (function () {
-const X = v => v - 100, NOISE = 256;
+const NOISE = 256;
 const heightOf = m => Math.pow(m / 1000, .85) * .42, BASE = .5;
 
-function decodeMesh() {
-  const raw = Uint8Array.from(atob(window.MESH64), c => c.charCodeAt(0)); window.MESH64 = null;
-  return new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer().then(buf => {
+// Mesh files are large, so each loads only when its map is opened.
+function loadMesh(MAP) {
+  return new Promise((ok, no) => { const e = document.createElement('script'); e.src = MAP.dir + '/mesh.js'; e.onload = () => { e.remove(); const m = window.MESH64; window.MESH64 = null; m ? ok(m) : no(new Error('Could not load ' + e.src)); }; e.onerror = () => { e.remove(); no(new Error('Could not load ' + e.src)); }; document.head.append(e); }).then(b64 => {
+    const raw = Uint8Array.from(atob(b64), c => c.charCodeAt(0)); return new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer(); }).then(buf => {
     const b = new Uint8Array(buf), nv = MAP.verts, ni = MAP.idx; let at = 0;
     const col = n => { const a = new Int32Array(n); let p = 0; for (let i = 0; i < n; i++) { const z = b[at + i] | b[at + n + i] << 8 | b[at + 2 * n + i] << 16; p += (z >>> 1) ^ -(z & 1); a[i] = p; } at += 3 * n; return a; };
     return {x: col(nv), y: col(nv), e: col(nv), f: col(nv), i: col(ni)};
   });
 }
 
+function shaders(MAP) {
+const world_ = MAP.id === 'world';
 const COMMON = `
 uniform sampler2D uMap,uField,uNoise; uniform vec4 uBlast[6]; uniform float uTime,uNight,uHaze; uniform vec3 uFog,uSunCol;
-const vec2 MAPS=vec2(200.,${MAP.H.toFixed(4)});
+const vec2 MAPS=vec2(${MAP.W.toFixed(4)},${MAP.H.toFixed(4)}); uniform float uStyle;
+vec3 styled(vec3 g,vec3 paper,vec3 ink){float l=dot(g,vec3(.3,.59,.11));return mix(ink,paper,smoothstep(.0,.42,l));}
 vec3 lin(vec3 c){return c*c*(c*.3+.7);}
 vec3 blasts(vec3 p){vec3 s=vec3(0.);for(int i=0;i<6;i++){float d=length(p.xz-uBlast[i].xy);s+=vec3(1.,.48,.16)*uBlast[i].w*exp(-d*d/(uBlast[i].z*uBlast[i].z));}return s;}
 vec3 fogged(vec3 c,vec3 p){float d=length(p-cameraPosition);return mix(c,uFog,smoothstep(uHaze,uHaze*2.6,d)*.9);}`;
@@ -23,14 +27,14 @@ const landVert = `
 attribute float tid; attribute float flag; uniform sampler2D uTerr; uniform float uCount;
 varying vec2 vUv; varying vec3 vP; varying float vFlag; varying vec4 vA,vB;
 void main(){ vec2 k=vec2((tid+.5)/uCount,0.); vA=texture2D(uTerr,k+vec2(0.,.25)); vB=texture2D(uTerr,k+vec2(0.,.75));
- vec3 p=position; vUv=vec2((p.x+100.)/200.,(p.z+${(MAP.H / 2).toFixed(4)})/${MAP.H.toFixed(4)});
+ vec3 p=position; vUv=vec2(p.x/${MAP.W.toFixed(4)}+.5,p.z/${MAP.H.toFixed(4)}+.5);
  if(flag>1.5) p.y=-.4; else p.y+=vB.x; vFlag=flag; vP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
 const landFrag = COMMON + `
 varying vec2 vUv; varying vec3 vP; varying float vFlag; varying vec4 vA,vB;
 void main(){
  vec3 own=vA.rgb; float owned=vA.a, hot=vB.y, target=vB.z, vis=vB.w;
  vec3 c=lin(texture2D(uMap,vUv).rgb); vec3 f=texture2D(uField,vUv).rgb; float d=f.r*f.r*3.;
- float n=texture2D(uNoise,vUv*vec2(90.,42.)).r; c*=.86+.28*n; float L=dot(c,vec3(.3,.59,.11));
+ float n=texture2D(uNoise,vUv*MAPS*.45).r; c*=.86+.28*n; if(uStyle>1.5) c=styled(c,vec3(.66,.56,.38),vec3(.16,.11,.06)); float L=dot(c,vec3(.3,.59,.11));
  vec3 g;
  if(vFlag>.5){ g=mix(vec3(.10,.085,.07),own*.32,owned)*(.35+.75*smoothstep(-.3,1.,vP.y))*(.8+.4*n); if(vFlag<1.4) g+=own*owned*.35; }
  else {
@@ -55,16 +59,17 @@ void main(){
 const seaFrag = COMMON + `
 varying vec3 vP; uniform vec3 uSun;
 void main(){
- vec2 uv=vec2((vP.x+100.)/200.,(vP.z+MAPS.y*.5)/MAPS.y); vec2 q=clamp(uv,.002,.998);
+ vec2 uv=vP.xz/MAPS+.5; vec2 q=clamp(uv,.002,.998);
  vec3 c=lin(texture2D(uMap,q).rgb); vec3 f=texture2D(uField,q).rgb;
  vec2 o=max(max(-uv,uv-1.),0.)*MAPS; float out_=smoothstep(0.,9.,length(o));
- vec2 e=smoothstep(vec2(0.),vec2(.03,.05),min(uv,1.-uv)); vec3 deep=vec3(.004,.022,.032); c=mix(deep,c,e.x*e.y);
+ vec2 e=${world_ ? 'smoothstep(vec2(0.),vec2(.03,.05),min(uv,1.-uv))' : 'smoothstep(vec2(0.),vec2(15.),min(uv,1.-uv)*MAPS+(texture2D(uNoise,vP.xz*.013).r-.5)*7.)'}; vec3 deep=vec3(.004,.022,.032); c=mix(deep,c,e.x*e.y);
  float d=f.g*f.g*6.; if(length(o)>0.) d=6.;
  vec3 V=normalize(cameraPosition-vP); float dist=length(cameraPosition-vP);
  vec2 w=vP.xz; vec2 n=(texture2D(uNoise,w*.11+vec2(uTime*.010,uTime*.006)).rg+texture2D(uNoise,w*.043-vec2(uTime*.005,-.003*uTime)).gr-1.);
  n+=(texture2D(uNoise,w*.37+uTime*.014).rg-.5)*.7*smoothstep(90.,25.,dist);
  vec3 N=normalize(vec3(n.x*.2,1.,n.y*.2)); vec3 H=normalize(V+uSun);
  float fr=pow(1.-max(dot(N,V),0.),4.); float sp=pow(max(dot(N,H),0.),420.);
+ if(uStyle>1.5) c=mix(vec3(.16,.23,.22),vec3(.30,.37,.33),smoothstep(0.,.10,dot(c,vec3(.33))));
  c*=.95+n.x*.35; c=mix(c,vec3(.10,.155,.17),fr*.75)+vec3(1.,.72,.46)*sp*.35*smoothstep(.75,.25,V.y)*uSunCol;
  vec2 so=vec2(-.45,-.5)/MAPS; float sh=1.-smoothstep(.0,.05,texture2D(uField,q+so).g); sh=max(sh,.6*(1.-smoothstep(0.,.05,texture2D(uField,q+so*1.8).g))); c*=1.-.6*sh*step(length(o),0.);
  float foam=smoothstep(.55,.95,sin(d*11.-uTime*.9+n.x*5.))*exp(-d*3.2)*.30; c+=vec3(.55,.75,.72)*foam*(1.-out_);
@@ -72,6 +77,9 @@ void main(){
  c+=blasts(vP)*.35*(.6+n.y);
  gl_FragColor=vec4(fogged(c,vP),1.);
 }`;
+
+return {landVert, landFrag, seaFrag};
+}
 
 function models(T) {
   const paint = (g, v, m) => { g = g.index ? g.toNonIndexed() : g; const n = g.attributes.position.count, c = new Float32Array(n * 3).fill(v); g.setAttribute('color', new T.BufferAttribute(c, 3)); g.deleteAttribute('uv'); if (m) g.applyMatrix4(m); return g; };
@@ -100,20 +108,26 @@ function models(T) {
   return {tank, jet, lift, base, dish};
 }
 
-async function create(canvas, overlay, G, onProgress) {
+let maxTex = 0;
+// Fetches a map's files. Separate from create() so a failed download leaves the current map standing.
+async function load(MAP, onProgress = () => {}) {
+  if (!maxTex) { const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) throw new Error('WebGL is not available'); maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE); gl.getExtension('WEBGL_lose_context')?.loseContext(); }
+  const big = maxTex >= 8192 && Math.min(screen.width, screen.height) >= 700, [L, s] = MAP.id === 'world' ? ['/world-8k.jpg', '/world-4k.jpg'] : ['/map.jpg', '/map-s.jpg']; let done = 0;
+  const step = p => p.then(v => (onProgress(++done / 3), v)), img = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Could not load ' + src)); i.src = src; });
+  const [world, field, geo] = await Promise.all([step(img(MAP.dir + (big ? L : s))), step(img(MAP.dir + '/field.jpg')), step(loadMesh(MAP))]); return {world, field, geo};
+}
+function create(canvas, overlay, G, MAP, assets) {
+  const {landVert, landFrag, seaFrag} = shaders(MAP), MW = MAP.W, X = v => v - MW / 2, world_ = MAP.id === 'world'; let opts = {names: 'auto', zones: true, badge: 1};
   const T = THREE, H = MAP.H, N = G.N, V3 = T.Vector3, reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const renderer = new T.WebGLRenderer({canvas, antialias: false, powerPreference: 'high-performance'});
-  const maxTex = renderer.capabilities.maxTextureSize, phone = Math.min(screen.width, screen.height) < 700;
-  const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Could not load ' + src)); i.src = src; });
-  let done = 0; const step = p => p.then(v => (onProgress(++done / 4), v));
-  const [world, field, geo] = await Promise.all([step(load(maxTex >= 8192 && !phone ? 'assets/world-8k.jpg' : 'assets/world-4k.jpg')), step(load('assets/field.jpg')), step(decodeMesh())]);
+  const {world, field, geo} = assets;
   const tex = (img, o = {}) => { const t = new T.Texture(img); Object.assign(t, {flipY: false, anisotropy: renderer.capabilities.getMaxAnisotropy(), generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter}, o); t.needsUpdate = true; return t; };
   // tileable value noise, two octave sets in rg
   const nd = new Uint8Array(NOISE * NOISE * 4), oct = c => { const out = new Float32Array(NOISE * NOISE); let amp = .5; for (let f = 8; f <= 128; f *= 2, amp *= .55) { const g = Float32Array.from({length: f * f}, Math.random); for (let y = 0; y < NOISE; y++) for (let x = 0; x < NOISE; x++) { const u = x / NOISE * f, v = y / NOISE * f, i = u | 0, j = v | 0; let a = u - i, b = v - j; a = a * a * (3 - 2 * a); b = b * b * (3 - 2 * b); const s = (p, q) => g[(q % f) * f + p % f]; out[y * NOISE + x] += amp * ((s(i, j) * (1 - a) + s(i + 1, j) * a) * (1 - b) + (s(i, j + 1) * (1 - a) + s(i + 1, j + 1) * a) * b); } } for (let i = 0; i < out.length; i++) nd[i * 4 + c] = Math.min(255, out[i] * 240); };
   oct(0); oct(1); oct(2); const noise = new T.DataTexture(nd, NOISE, NOISE); Object.assign(noise, {wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, magFilter: T.LinearFilter, minFilter: T.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true});
 
   const sun = new V3(-.55, .5, -.62).normalize();
-  const U = {uMap: {value: tex(world)}, uField: {value: tex(field)}, uNoise: {value: noise}, uTime: {value: 0}, uNight: {value: .7}, uHaze: {value: 75}, uFog: {value: new T.Color(.060, .112, .125)}, uSunCol: {value: new T.Color(1.08, 1, .92)}, uSun: {value: sun}, uBlast: {value: Array.from({length: 6}, () => new T.Vector4(0, 0, 1, 0))}};
+  const U = {uMap: {value: tex(world)}, uField: {value: tex(field)}, uNoise: {value: noise}, uTime: {value: 0}, uNight: {value: .7}, uStyle: {value: 0}, uHaze: {value: 75}, uFog: {value: new T.Color(.060, .112, .125)}, uSunCol: {value: new T.Color(1.08, 1, .92)}, uSun: {value: sun}, uBlast: {value: Array.from({length: 6}, () => new T.Vector4(0, 0, 1, 0))}};
   const scene = new T.Scene(), camera = new T.PerspectiveCamera(36, 1, .5, 900);
   scene.add(new T.HemisphereLight(0xcfe4ea, 0x3b2f24, 1.5)); const key = new T.DirectionalLight(0xffe2bd, 2.7); key.position.copy(sun).multiplyScalar(50); scene.add(key);
 
@@ -187,12 +201,13 @@ async function create(canvas, overlay, G, onProgress) {
   const colorOf = p => p < 0 ? tmpC.set(0x8f958f) : tmpC.set(view.color[p]);
 
   // ---- camera
-  const cam = {x: 8, z: 0, d: 150, tx: 8, tz: 0, td: 150, cine: null, yaw: 0};
-  const maxD = () => Math.min(170, 92 / Math.tan(camera.fov * Math.PI / 360) / Math.max(1, Math.min(2.05, camera.aspect)) * .92);
+  const cam = {x: world_ ? 8 : 0, z: 0, d: 150, tx: world_ ? 8 : 0, tz: 0, td: 150, cine: null, yaw: 0};
+  const maxD = () => world_ ? maxWorld() : Math.max(40, Math.min(215, Math.max(MW * .56 / Math.max(.6, camera.aspect), H * .5) / Math.tan(camera.fov * Math.PI / 360) * .9));
+  const maxWorld = () => Math.min(170, 92 / Math.tan(camera.fov * Math.PI / 360) / Math.max(1, Math.min(2.05, camera.aspect)) * .92);
   function place(dt) {
     const k = 1 - Math.exp(-dt * 6);
     if (cam.cine) { const t = U.uTime.value * .028, c = cam.cine; camera.position.set(c.x + Math.sin(t) * 5, c.y + Math.sin(t * .7) * .5, c.z + Math.cos(t * .8) * 2); camera.lookAt(c.lx + Math.sin(t) * 3, c.ly, c.lz); return; }
-    cam.td = Math.max(20, Math.min(maxD(), cam.td)); const mx = Math.max(6, 100 - cam.td * .28); cam.tx = Math.max(-mx, Math.min(mx, cam.tx)); cam.tz = Math.max(-H / 2 + 8, Math.min(H / 2 - 6, cam.tz));
+    cam.td = Math.max(20, Math.min(maxD(), cam.td)); const mx = Math.max(6, MW / 2 - cam.td * .28); cam.tx = Math.max(-mx, Math.min(mx, cam.tx)); cam.tz = Math.max(-H / 2 + 8, Math.min(H / 2 - 6, cam.tz));
     cam.x += (cam.tx - cam.x) * k; cam.z += (cam.tz - cam.z) * k; cam.d += (cam.td - cam.d) * k;
     const f = Math.min(1, Math.max(0, (cam.d - 20) / 100)), pitch = .74 + f * .44; // steeper when high up
     const s = shake * shake * .7, t = U.uTime.value * 40; camera.position.set(cam.x + Math.sin(t) * s, Math.sin(pitch) * cam.d + Math.cos(t * 1.3) * s, cam.z + Math.cos(pitch) * cam.d); camera.lookAt(cam.x, 0, cam.z);
@@ -210,7 +225,7 @@ async function create(canvas, overlay, G, onProgress) {
   const composer = new T.EffectComposer(renderer, new T.WebGLRenderTarget(4, 4, {type: T.HalfFloatType, samples: 4})); composer.addPass(new T.RenderPass(scene, camera));
   const bloom = new T.UnrealBloomPass(new T.Vector2(4, 4), .42, .55, .82); composer.addPass(bloom);
   const grade = new T.ShaderPass({uniforms: {tDiffuse: {value: null}, t: {value: 0}, flash: {value: 0}}, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `uniform sampler2D tDiffuse;uniform float t,flash;varying vec2 u;vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}void main(){vec3 c=texture2D(tDiffuse,u).rgb;vec2 q=u-.5;c*=1.-dot(q,q)*.95;c=aces(c*1.12);c=pow(c,vec3(1./2.2));float l=dot(c,vec3(.3,.59,.11));c=mix(vec3(l),c,1.10);c+=mix(vec3(-.008,.006,.014),vec3(.016,.006,-.014),l);float n=fract(sin(dot(gl_FragCoord.xy+t,vec2(12.9898,78.233)))*43758.5453);c+=(n-.5)*.022;c+=flash;gl_FragColor=vec4(c,1.);}`}); composer.addPass(grade);
-  let ratio = Math.min(devicePixelRatio || 1, phone ? 1.5 : 2), W = 0, Hh = 0; const ctx = overlay.getContext('2d');
+  let ratio = Math.min(devicePixelRatio || 1, Math.min(screen.width, screen.height) < 700 ? 1.5 : 2), W = 0, Hh = 0; const ctx = overlay.getContext('2d');
   function resize() { W = canvas.clientWidth; Hh = canvas.clientHeight; if (!W || !Hh) return; renderer.setPixelRatio(ratio); renderer.setSize(W, Hh, false); composer.setPixelRatio(ratio); composer.setSize(W, Hh); camera.aspect = W / Hh; camera.updateProjectionMatrix(); const o = Math.min(devicePixelRatio || 1, 2.5); overlay.width = W * o; overlay.height = Hh * o; ctx.setTransform(o, 0, 0, o, 0, 0); const px = Hh * ratio / (2 * Math.tan(camera.fov * Math.PI / 360)); fire.m.uniforms.uPx.value = smoke.m.uniforms.uPx.value = px; }
   const watcher = new ResizeObserver(resize); watcher.observe(canvas); resize();
 
@@ -251,20 +266,20 @@ async function create(canvas, overlay, G, onProgress) {
   const floats = [];
   function labels() {
     ctx.clearRect(0, 0, W, Hh); badge.length = 0; if (!view.show) return;
-    const near = cam.d < 78, s = Math.max(.72, Math.min(1.12, 1.25 - cam.d * .0045)) * (W < 700 ? .92 : 1);
+    const near = opts.names === 'always' || opts.names === 'auto' && cam.d < 78, s = Math.max(.72, Math.min(1.12, 1.25 - cam.d * .0045)) * (W < 700 ? .92 : 1) * opts.badge;
     for (let i = 0; i < N; i++) {
       const p = proj(anchor[i], cur[i].up + (cam.d < 60 ? .1 : 0)); if (!p || p.x < -40 || p.y < -40 || p.x > W + 40 || p.y > Hh + 40) continue; const y = p.y + (cam.d < 60 ? 24 * s : 0), o = view.owner[i], known = view.vis[i];
       badge[i] = chip(p.x, y, known ? String(view.army[i]) : '?', o < 0 || !known ? 'rgba(190,196,188,.55)' : view.color[o], {s: s * (1 + cur[i].pop * .35), solid: o >= 0 && known, hq: known && view.hq.includes(i)});
       if (near || view.hover === i || view.sel === i) { ctx.font = `600 ${13 * Math.max(1, s)}px ${FONT}`; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(4,14,17,.8)'; ctx.fillStyle = '#ece8dc'; ctx.strokeText(MAP.t[i].name, p.x, y + 20 * s); ctx.fillText(MAP.t[i].name, p.x, y + 20 * s); }
     }
-    if (cam.d > 84 && W > 800) { ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `700 14px ${FONT}`; const put = badge.filter(Boolean).slice(); G.zones.forEach((z, i) => { const p = proj(zoneAt[i]); if (!p) return; const o = view.zones[i], t = `${z.name} +${z.bonus}`, w = ctx.measureText(t).width; let best = null; for (const dy of [0, -22, 22, -34, 34, -48, 48, -62, 62]) for (const dx of [0, -36, 36, -72, 72]) { const c = {x: p.x + dx, y: p.y + dy, w, h: 17}; const over = put.reduce((n, b) => n + Math.max(0, (b.w + c.w) / 2 + 3 - Math.abs(b.x - c.x)) * Math.max(0, (b.h + c.h) / 2 + 2 - Math.abs(b.y - c.y)), 0) * 6 + Math.abs(dx) * .5 + Math.abs(dy); if (!best || over < best.over) best = {...c, over}; } put.push(best); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(4,14,17,.75)'; ctx.fillStyle = o >= 0 ? view.color[o] : '#f0ece0'; ctx.strokeText(t, best.x, best.y); ctx.fillText(t, best.x, best.y); }); }
+    if (opts.zones && cam.d > Math.min(84, maxD() * .72) && W > 800) { ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = `700 14px ${FONT}`; const put = badge.filter(Boolean).slice(); G.zones.forEach((z, i) => { const p = proj(zoneAt[i]); if (!p) return; const o = view.zones[i], t = `${z.name} +${z.bonus}`, w = ctx.measureText(t).width; let best = null; for (const dy of [0, -22, 22, -34, 34, -48, 48, -62, 62]) for (const dx of [0, -36, 36, -72, 72]) { const c = {x: p.x + dx, y: p.y + dy, w, h: 17}; const over = put.reduce((n, b) => n + Math.max(0, (b.w + c.w) / 2 + 3 - Math.abs(b.x - c.x)) * Math.max(0, (b.h + c.h) / 2 + 2 - Math.abs(b.y - c.y)), 0) * 6 + Math.abs(dx) * .5 + Math.abs(dy); if (!best || over < best.over) best = {...c, over}; } put.push(best); ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(4,14,17,.75)'; ctx.fillStyle = o >= 0 ? view.color[o] : '#f0ece0'; ctx.strokeText(t, best.x, best.y); ctx.fillText(t, best.x, best.y); }); }
     for (const o of orders) { const p = proj(o.mid); if (p) chip(p.x, p.y, String(o.n), o.color, {s: .95, ink: '#fff'}); }
     for (let i = floats.length - 1; i >= 0; i--) { const f = floats[i], t = (U.uTime.value - f.t0) / 1.5; if (t > 1) { floats.splice(i, 1); continue; } const p = proj(f.p); if (!p) continue; p.y -= 26 + t * 34; ctx.globalAlpha = Math.min(1, (1 - t) * 2.5); ctx.font = `800 ${f.big ? 24 : 18}px ${FONT}`; ctx.textAlign = 'center'; ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(4,14,17,.85)'; ctx.strokeText(f.txt, p.x, p.y); ctx.fillStyle = f.col; ctx.fillText(f.txt, p.x, p.y); ctx.globalAlpha = 1; }
   }
   const floatText = (t, txt, col, big) => { for (let i = floats.length - 1; i >= 0; i--) if (floats[i].t === t) floats.splice(i, 1); floats.push({t, p: anchor[t], txt, col, big, t0: U.uTime.value}); };
 
   // ---- loop
-  let last = performance.now(), slow = 0, frames = 0, speed = 1, running = true, auto = true;
+  let last = performance.now(), slow = 0, frames = 0, speed = 1, fps = 0, running = true, auto = true;
   function frame(now) {
     if (!running) return; requestAnimationFrame(frame); const real = Math.min(.25, (now - last) / 1000), dt = Math.min(.05, real); last = now; U.uTime.value += dt; if (!W) return;
     // keep it smooth: drop resolution once if the machine can't hold ~28 fps
@@ -287,11 +302,13 @@ async function create(canvas, overlay, G, onProgress) {
   const airlift = async (from, to, n, color) => { const c = {kind: 'lift', curve: arc(anchor[from], anchor[to], 1), t: 0, n: 2, gap: .09, off: [0, 1.4], color}; convoys.add(c); await tween(1.2, t => c.t = t); convoys.delete(c); };
 
   return {view, cam, anchor, pick, world2, sync, setOrders, floatText, explode, ring, march, battle, strike, airlift, wait, resize, camera,
-    pop: t => cur[t].pop = 1, setSpeed: v => speed = v, dist: () => cam.d,
-    look(ts, pad = 1) { const P = ts.map(t => anchor[t]), x0 = Math.min(...P.map(p => p.x)), x1 = Math.max(...P.map(p => p.x)), z0 = Math.min(...P.map(p => p.z)), z1 = Math.max(...P.map(p => p.z)); cam.tx = (x0 + x1) / 2; cam.tz = (z0 + z1) / 2; cam.td = Math.max(38, Math.max((x1 - x0) / Math.min(1.8, camera.aspect), z1 - z0) * 1.9 * pad + 22); },
-    overview() { cam.tx = 6; cam.tz = -3; cam.td = maxD(); }, cinematic(c) { cam.cine = c; if (!c) convoys.clear(); }, zoom(f, px, py) { const a = world2(px, py), d0 = cam.td; cam.td = Math.max(20, Math.min(maxD(), cam.td * f)); if (a) { const k = 1 - cam.td / d0; cam.tx += (a.x - cam.tx) * k; cam.tz += (a.z - cam.tz) * k; } },
+    pop: t => cur[t].pop = 1, setSpeed: v => speed = v, map: MAP,
+    options(o) { Object.assign(opts, o); if (o.style) { const k = {satellite: 0, night: 1, atlas: 2}[o.style] ?? 0; U.uStyle.value = k; U.uNight.value = k === 1 ? 2.2 : k === 2 ? 0 : .7; U.uSunCol.value.setRGB(...(k === 1 ? [.34, .43, .66] : [1.08, 1, .92])); } },
+    destroy() { running = false; watcher.disconnect(); live.length = 0; scene.traverse(o => { o.geometry?.dispose(); [].concat(o.material || []).forEach(m => m.dispose()); }); [U.uMap.value, U.uField.value, noise, terr].forEach(t => t.dispose()); composer.dispose(); renderer.dispose(); renderer.forceContextLoss(); }, dist: () => cam.d,
+    look(ts, pad = 1) { const P = ts.map(t => anchor[t]), x0 = Math.min(...P.map(p => p.x)), x1 = Math.max(...P.map(p => p.x)), z0 = Math.min(...P.map(p => p.z)), z1 = Math.max(...P.map(p => p.z)); cam.tx = (x0 + x1) / 2; cam.tz = (z0 + z1) / 2; cam.td = Math.max(38, Math.max((x1 - x0) / Math.min(1.8, camera.aspect), z1 - z0) * 1.9 * pad + 22); cam.td = Math.min(cam.td, maxD()); },
+    overview() { cam.tx = world_ ? 6 : 0; cam.tz = world_ ? -3 : 2; cam.td = maxD(); }, cinematic(c) { cam.cine = c; if (!c) convoys.clear(); }, zoom(f, px, py) { const a = world2(px, py), d0 = cam.td; cam.td = Math.max(20, Math.min(maxD(), cam.td * f)); if (a) { const k = 1 - cam.td / d0; cam.tx += (a.x - cam.tx) * k; cam.tz += (a.z - cam.tz) * k; } },
     pan(ax, ay, bx, by) { const a = world2(ax, ay), b = world2(bx, by); if (a && b) { cam.tx += a.x - b.x; cam.tz += a.z - b.z; cam.x = cam.tx; cam.z = cam.tz; } },
-    quality(v) { auto = v === 'auto'; ratio = v === 'low' ? .75 : Math.min(devicePixelRatio || 1, 2); bloom.enabled = v !== 'low'; frames = slow = 0; resize(); }, flyby(color) { const y = 6 + Math.random() * 2, c = {kind: 'jet', curve: new T.QuadraticBezierCurve3(new V3(78, y + 3, 6), new V3(48, y, -10), new V3(4, y + 3, -22)), t: 0, n: 3, gap: .02, off: [0, 1.7, -1.7], color}; convoys.add(c); tween(9, t => c.t = t * 1.05).then(() => convoys.delete(c)); }};
+    quality(v) { auto = v === 'auto'; ratio = v === 'low' ? .75 : Math.min(devicePixelRatio || 1, 2); bloom.enabled = v !== 'low'; frames = slow = 0; resize(); }, flyby(color) { const o = cam.cine; if (!o) return; const y = 6 + Math.random() * 2, c = {kind: 'jet', curve: new T.QuadraticBezierCurve3(new V3(o.x + 31, y + 3, o.z - 7), new V3(o.x + 1, y, o.z - 23), new V3(o.x - 43, y + 3, o.z - 35)), t: 0, n: 3, gap: .02, off: [0, 1.7, -1.7], color}; convoys.add(c); tween(9, t => c.t = t * 1.05).then(() => convoys.delete(c)); }};
 }
-window.Scene = {create};
+window.Scene = {load, create};
 })();
