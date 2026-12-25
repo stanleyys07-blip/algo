@@ -59,7 +59,7 @@ function how() { modal(`<h2>How to play</h2><ol>
 <li><b>Give orders.</b> Click one of your territories, then a neighbour. Drag the slider to set how many armies go. The forecast shows the result if nothing changes first.</li>
 <li><b>Execute.</b> Everyone's orders play out at the same time, one at a time per side, so a garrison can change before you arrive.</li>
 <li><b>Use intel.</b> You gain 1 a turn, and 1 more when you capture something. Spend it on airstrikes, fortifications and airlifts.</li></ol>
-<p>Each attacker destroys 0.62 defenders, and each defender destroys 0.66 attackers. Highlands defend 10% better, mountains 25%, headquarters another 20%. A headquarters pays +3 to whoever holds it. One army always stays behind.</p>
+<p>Each attacker destroys 0.62 defenders, and each defender destroys 0.66 attackers. Highlands defend 10% better, mountains 25%, headquarters another 20%. A headquarters pays +3 to whoever holds it. One army always stays behind.</p>${NET ? '<p style="margin-top:12px"><b>Alliances.</b> Open a player\'s chat tab to offer one. Allies cannot attack each other and share sight in fog. Only one ally at a time, nobody else is told, and there is still one winner. Ending it takes effect after the next turn.</p>' : ''}
 <p class="credit">Drag to pan, scroll or pinch to zoom. Shift-click deploys 5. Space executes, Z undoes, Esc cancels. Online, Enter opens chat.</p><div class="acts"><button data-x class="go">Got it</button></div>`); }
 function settings() { modal(`<h2>${S && !NET ? 'Paused' : 'Settings'}</h2><div class="opt" id="o-s"><span>Sound</span></div><div class="opt" id="o-q"><span>Graphics</span></div><div class="acts"><button data-x class="go">${S ? 'Back to the war' : 'Done'}</button>${S ? `<button id="m-how">How to play</button><button id="m-quit">${NET ? 'Leave match' : 'Save and quit'}</button>` : ''}</div><p class="credit">Map data: Natural Earth, AWS Terrain Tiles (Mapzen, SRTM, ETOPO1, GMTED2010) and NASA imagery. Territories are drawn for play and take no position on real borders.</p>`);
   segs($('o-s'), [[true, 'On'], [false, 'Off']], () => prefs.sound, setSound); segs($('o-q'), [['auto', 'Automatic'], ['high', 'High'], ['low', 'Low']], () => prefs.quality, v => { prefs.quality = v; V.quality(v); store.set('-prefs', prefs); }); if (S) { $('m-how').onclick = how; $('m-quit').onclick = () => { if (!busy) save(); skip = true; toTitle(); }; } }
@@ -73,8 +73,8 @@ function startTurn(quiet) {
   const hq = S.owner[S.players[0].hq] === 0 ? S.players[0].hq : mine[0]; V.look([hq, ...G.nb[hq]], .9); if (!quiet) save(); render(); banner(`Turn ${S.turn}`, `${G.income(S, 0).total} reinforcements ready`, F(0).color, 1300);
 }
 function refreshOrders() { V.setOrders([...ord.moves.map(m => ({...m, color: S.owner[m.to] === 0 ? '#dfe5df' : F(0).color})), ...ord.ops.filter(o => o.kind === 'airlift').map(o => ({...o, color: '#8fd8ff'}))]); const a = S.army.slice(); for (let i = 0; i < G.N; i++) if (S.owner[i] === 0) a[i] = garrison(i) + arriving(i); V.view.army = a; V.view.fort = new Set(ord.ops.filter(o => o.kind === 'fortify').map(o => o.to)); V.sync(); }
-function setSel(t, d = -1) { sel = t; dst = d; const w = V.view; w.sel = t; w.targets = new Set(op ? opTargets() : t >= 0 && S.owner[t] === 0 && !left() && d < 0 ? G.nb[t].filter(j => S.owner[j] !== 0) : d >= 0 && S.owner[d] !== 0 ? [d] : []); }
-const opTargets = () => op === 'strike' ? S.owner.map((o, i) => o !== 0 && V.view.vis[i] && G.nb[i].some(j => S.owner[j] === 0) ? i : -1).filter(i => i >= 0) : [];
+function setSel(t, d = -1) { sel = t; dst = d; const w = V.view; w.sel = t; w.targets = new Set(op ? opTargets() : t >= 0 && S.owner[t] === 0 && !left() && d < 0 ? G.nb[t].filter(j => S.owner[j] !== 0 && !G.allied(S, 0, S.owner[j])) : d >= 0 && S.owner[d] !== 0 ? [d] : []); }
+const opTargets = () => op === 'strike' ? S.owner.map((o, i) => o !== 0 && !G.allied(S, 0, o) && V.view.vis[i] && G.nb[i].some(j => S.owner[j] === 0) ? i : -1).filter(i => i >= 0) : [];
 function deploy(t, n) { n = Math.min(n, left()); if (n < 0) n = -Math.min(-n, ord.deploy[t] || 0, Math.max(0, free(t))); if (!n) return Sound.no(); ord.deploy[t] = (ord.deploy[t] || 0) + n; if (!ord.deploy[t]) delete ord.deploy[t]; if (n > 0) hist.push({k: 'deploy', t, n}); Sound.deploy(); V.pop(t); V.floatText(t, '+' + (ord.deploy[t] || 0), '#f0ece0'); setSel(t); changed(); }
 let hist = [];
 function changed() { refreshOrders(); save(); render(); }
@@ -86,7 +86,7 @@ function click(t, ev) {
   if (op) { useOp(t); return; }
   if (t < 0) { setSel(-1); render(); return; }
   if (left() > 0) { if (mine) return deploy(t, ev.shiftKey ? 5 : 1); setSel(t); Sound.click(); return render(); }
-  if (sel >= 0 && t !== sel && S.owner[sel] === 0 && G.nb[sel].includes(t) && (dst < 0 || !mine)) { let m = ord.moves.find(m => m.from === sel && m.to === t); if (!m) { const n = free(sel); if (n < 1) { Sound.no(); if (mine) { setSel(t); render(); } else flashHint(`${name(sel)} has no armies left to send. One must stay behind.`); return; } m = {from: sel, to: t, n}; ord.moves.push(m); hist.push({k: 'move', m}); } Sound.order(); setSel(sel, t); return changed(); }
+  if (sel >= 0 && t !== sel && S.owner[sel] === 0 && G.nb[sel].includes(t) && (dst < 0 || !mine)) { if (G.allied(S, 0, S.owner[t])) { Sound.no(); return flashHint(`${who(S.owner[t])} is your ally. End the alliance before you attack.`); } let m = ord.moves.find(m => m.from === sel && m.to === t); if (!m) { const n = free(sel); if (n < 1) { Sound.no(); if (mine) { setSel(t); render(); } else flashHint(`${name(sel)} has no armies left to send. One must stay behind.`); return; } m = {from: sel, to: t, n}; ord.moves.push(m); hist.push({k: 'move', m}); } Sound.order(); setSel(sel, t); return changed(); }
   Sound.click(); setSel(t); render();
 }
 function useOp(t) {
@@ -115,6 +115,7 @@ async function play(ev, o0, a0) {
     if (e.type === 'fortify') { w.fort.add(e.t); V.sync(); V.ring(V.anchor[e.t], 3.5, c); }
     else if (e.type === 'airlift') { if (e.p === 0) V.look([e.from, e.to]); Sound.engine(); await V.airlift(e.from, e.to, e.n, c); apply(e); }
     else if (e.type === 'strike') { if (mine) { V.look([e.t, ...G.nb[e.t].slice(0, 2)], .8); await V.wait(.45); } const src = G.nb[e.t].find(j => o[j] === e.p); Sound.jet(); setTimeout(() => skip || Sound.boom(1), 800); await V.strike(src, e.t, c); V.floatText(e.t, '−' + e.n, '#ff8a66', true); apply(e); await V.wait(mine ? .5 : .15); }
+    else if (e.type === 'stand') { if (e.p === 0) { V.floatText(e.to, 'Your ally holds this', '#f0ece0', true); await V.wait(.5); } }
     else if (e.type === 'move') { const run = V.march(e.from, e.to, e.n, c, .6); a[e.from] = e.after[0][2]; push(o, a); if (e.p === 0) { Sound.engine(); await V.wait(.22); } run.then(() => { }); flights.push(run); apply(e); }
     else if (e.type === 'battle') {
       const go = async () => { const g = [...a]; g[e.from] -= e.n; if (mine) { w.army = g; } const m = V.march(e.from, e.to, e.n, c, mine ? .62 : .5); if (mine) Sound.engine(); await V.wait(mine ? .4 : .3); if (mine) Sound.guns(); const b = V.battle(e.from, e.to, mine ? 1 : .6); await Promise.all([m, b]); if (skip && S !== game) return; Sound.boom(mine ? .7 : .22); if (mine) V.floatText(e.to, e.win ? 'Captured' : `Held, −${e.kill}`, e.win ? c : '#f0ece0', true); };
@@ -123,7 +124,7 @@ async function play(ev, o0, a0) {
     else if (e.type === 'zone' && (e.p === 0 || !skip)) { if (e.p === 0) { V.look(G.zones[e.z].t, .85); } Sound.zone(); banner(G.zones[e.z].name, `${who(e.p)} holds the theatre: +${G.zones[e.z].bonus} every turn`, c, 1500); await V.wait(e.p === 0 ? 1.5 : 1.1); }
     else if (e.type === 'out') { banner(`${who(e.p)} eliminated`, `Finished by ${who(e.by)}`, F(e.by).color, 1700); Sound.boom(1); await V.wait(1.5); }
   }
-  if (S !== game || mode !== 'play') return; await V.wait(skip ? .1 : .5); if (S !== game || mode !== 'play') return; if (S.winner != null) return finish(); startTurn(); if (NET) nextTurn();
+  if (S !== game || mode !== 'play') return; await V.wait(skip ? .1 : .5); if (S !== game || mode !== 'play') return; if (S.winner != null) return finish(); if (NET?.late?.turn === S.turn) S = NET.late; startTurn(); if (NET) { NET.late = null; if (NET.note && !queue.length) pactNote(NET.note); nextTurn(); }
 }
 function finish() {
   mode = 'over'; busy = false; push(); if (!NET) store.set('-save', null); V.overview(); render(); const win = S.winner === 0, f = F(S.winner), h = S.history, c = counts(); win ? Sound.win() : Sound.lose();
@@ -139,8 +140,8 @@ function finish() {
 function render() {
   if (!S) return; const f = F(0), c = counts(), goal = G.goalCount(S), L = mode === 'plan' ? left() : 0, plan = mode === 'plan';
   $('me').innerHTML = `${icon('e-' + f.id)}<div><b>${esc(who(0))}</b><span>${mode === 'hq' ? 'Choose a headquarters' : `Turn ${shown}, need ${goal} to win`}</span></div>`;
-  $('standings').hidden = mode === 'hq' && !NET; $('standings').innerHTML = S.players.map((_, p) => [c[p], p]).sort((a, b) => b[0] - a[0]).map(([n, p]) => `<div class="st ${n || mode === 'hq' ? '' : 'dead'} ${NET && !NET.on[p] ? 'off' : ''}" style="--c:${F(p).color}" title="${esc(who(p))}: ${n} territories${NET && S.players[p].name ? NET.on[p] ? '' : ', offline' : ''}">${icon('e-' + F(p).id)}${NET && S.players[p].name ? `<em>${esc(p ? S.players[p].name : 'You')}</em>` : ''}${n}${NET && S.players[p].name && (n || mode === 'hq') ? `<span class="tick ${NET.ready[p] ? 'on' : ''}" title="${NET.ready[p] ? 'Ready' : 'Still planning'}"></span>` : ''}<i><b style="width:${Math.min(100, n / goal * 100)}%"></b></i></div>`).join('');
-  renderOrders(plan); renderIntel(plan);
+  $('standings').hidden = mode === 'hq' && !NET; $('standings').innerHTML = S.players.map((_, p) => [c[p], p]).sort((a, b) => b[0] - a[0]).map(([n, p]) => `<div class="st ${n || mode === 'hq' ? '' : 'dead'} ${NET && !NET.on[p] ? 'off' : ''}" style="--c:${F(p).color}" title="${esc(who(p))}: ${n} territories${NET && S.players[p].name ? NET.on[p] ? '' : ', offline' : ''}">${icon('e-' + F(p).id)}${NET && S.players[p].name ? `<em>${esc(p ? S.players[p].name : 'You')}</em>` : ''}${p && G.allied(S, 0, p) ? '<span class="ally">Ally</span>' : ''}${n}${NET && S.players[p].name && (n || mode === 'hq') ? `<span class="tick ${NET.ready[p] ? 'on' : ''}" title="${NET.ready[p] ? 'Ready' : 'Still planning'}"></span>` : ''}<i><b style="width:${Math.min(100, n / goal * 100)}%"></b></i></div>`).join('');
+  renderOrders(plan); renderIntel(plan); if (NET && chat.open) drawPact();
   const wait = NET ? S.players.flatMap((q, i) => i && q.name && q.alive && NET.on[i] && !NET.ready[i] ? [q.name] : []) : [], waitFor = wait.length ? `Waiting for ${wait.length > 2 ? `${wait.length} players` : wait.join(' and ')}.` : 'Waiting for the turn to resolve.';
   $('hint').textContent = mode === 'hq' && S.players[0].hq >= 0 || mode === 'sent' ? waitFor : mode === 'watch' ? 'You are out of the war. Keep watching, or leave from the menu.' : mode === 'hq' ? 'Small theatres are easier to finish. Big ones pay more.' : mode === 'over' ? `${who(S.winner)} won the war.` : !plan ? '' : op === 'strike' ? 'Pick an enemy territory next to yours.' : op === 'fortify' ? 'Pick one of your territories to fortify.' : op === 'airlift' ? (sel >= 0 && S.owner[sel] === 0 ? 'Now pick where they land.' : 'Pick the territory to fly armies from.') : L > 0 ? `Click your territories to deploy ${L} more.` : dst >= 0 ? 'Set how many go, or click another territory.' : sel >= 0 && S.owner[sel] === 0 ? 'Click a neighbour to attack it or move there.' : ord.moves.length ? 'Give more orders, or execute the turn.' : 'Click one of your territories to give it orders.';
   const cmd = $('cmd'); cmd.hidden = mode === 'wait' || mode === 'hq' && !NET?.end || mode === 'watch' && !NET; const clock = NET?.end ? '<div class="pool t"><b id="clock"></b><span>left</span></div>' : '';
@@ -164,7 +165,7 @@ function renderIntel(plan) {
   const o = S.owner[t], vis = V.view.vis[t], z = G.zones[G.zoneOf[t]], col = o < 0 || !vis ? '#b4bcb6' : F(o).color, m = dst >= 0 && (ord.moves.find(m => m.from === sel && m.to === dst) || ord.ops.find(k => k.kind === 'airlift' && k.from === sel && k.to === dst)), hq = S.players.findIndex(q => q.hq === t); host.style.setProperty('--c', col); let act = '';
   if (plan && m) { const max = m.kind ? garrison(sel) + m.n - 1 - ord.moves.reduce((n, k) => n + (k.from === sel ? k.n : 0), 0) : free(sel, m); act = `<div id="fc"></div><label><span class="row"><span>From ${name(sel)}</span><b id="amt"></b></span><input type="range" id="rng" min="1" max="${Math.max(1, max)}" value="${m.n}" aria-label="Armies to send"></label>`; }
   else if (plan && o === 0 && (L0() > 0 || ord.deploy[t])) act = `<div class="stepper"><button data-n="-1" aria-label="Remove one">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="999">All</button></div>`;
-  host.innerHTML = `<header><h3>${name(t)}</h3><p>${!vis ? 'Unknown' : o < 0 ? 'Neutral' : F(o).name}${hq >= 0 && vis ? ', headquarters' : ''}</p></header><div class="body">${act}${m && o !== 0 ? '' : `<div class="row"><span>Garrison</span><b>${!vis ? 'Unknown' : o === 0 ? garrison(t) + arriving(t) : S.army[t]}</b></div>`}<div class="row wide"><span>${G.terrain[t].name}</span><b>${G.defence(S, t) > 1 ? `Defends ${Math.round(G.defence(S, t) * 100 - 100)}% better` : 'No defence bonus'}</b></div><div class="wide"><div class="row"><span>${z.name}</span><b>+${z.bonus} a turn</b></div><div class="pips">${z.t.map(i => S.owner[i]).map((p, i) => V.view.vis[z.t[i]] ? p : -1).sort((a, b) => (a < 0) - (b < 0) || a - b).map(p => `<i style="${p < 0 ? '' : `background:${F(p).color}`}"></i>`).join('')}</div></div></div>`;
+  host.innerHTML = `<header><h3>${name(t)}</h3><p>${!vis ? 'Unknown' : o < 0 ? 'Neutral' : NET && S.players[o].name ? esc(who(o)) : F(o).name}${o > 0 && vis && G.allied(S, 0, o) ? ', your ally' : ''}${hq >= 0 && vis ? ', headquarters' : ''}</p></header><div class="body">${act}${m && o !== 0 ? '' : `<div class="row"><span>Garrison</span><b>${!vis ? 'Unknown' : o === 0 ? garrison(t) + arriving(t) : S.army[t]}</b></div>`}<div class="row wide"><span>${G.terrain[t].name}</span><b>${G.defence(S, t) > 1 ? `Defends ${Math.round(G.defence(S, t) * 100 - 100)}% better` : 'No defence bonus'}</b></div><div class="wide"><div class="row"><span>${z.name}</span><b>+${z.bonus} a turn</b></div><div class="pips">${z.t.map(i => S.owner[i]).map((p, i) => V.view.vis[z.t[i]] ? p : -1).sort((a, b) => (a < 0) - (b < 0) || a - b).map(p => `<i style="${p < 0 ? '' : `background:${F(p).color}`}"></i>`).join('')}</div></div></div>`;
   host.querySelectorAll('[data-n]').forEach(b => b.onclick = () => deploy(t, +b.dataset.n));
   const r = $('rng'); if (r) { const draw = () => { $('amt').textContent = `${m.n} of ${r.max}`; r.style.setProperty('--v', (r.max > 1 ? (m.n - 1) / (r.max - 1) * 100 : 100) + '%'); const x = $('fc'); if (o === 0 || m.kind) { x.innerHTML = `<p class="fc"><strong>${m.n} on the way</strong>${m.kind ? 'By air, before any attack lands.' : 'They arrive when orders execute.'}</p>`; return; } if (!vis) { x.innerHTML = '<p class="fc no"><strong>No forecast</strong>You can\'t see this garrison.</p>'; return; } const k = forecast(m); if (k.taken) { x.innerHTML = '<p class="fc"><strong>Moves in behind</strong>An earlier order should already have taken it.</p>'; return; } const need = G.needed(S, 0, m.from, m.to, k.g); x.innerHTML = `<div class="duel"><span>${m.n}</span><i><b style="width:${m.n / (m.n + k.g) * 100}%;background:${F(0).color}"></b><b style="flex:1;background:${col}"></b></i><span>${k.g}</span></div><p class="fc ${k.win ? '' : 'no'}" style="margin-top:10px"><strong>${k.win ? 'Captured' : 'Attack fails'}</strong>${k.win ? `${k.left} ${k.left === 1 ? 'army survives' : 'armies survive'}.` : `Needs ${need}. You would lose ${k.loss} and destroy ${k.kill}.`}</p>`; }; r.oninput = () => { m.n = +r.value; draw(); refreshOrders(); }; r.onchange = () => { trim(); save(); renderOrders(true); }; draw(); }
 }
@@ -176,7 +177,7 @@ setInterval(tick, 250);
 const CODE = /^[A-HJ-NP-Z2-9]{5}$/, nick = $('nick'), codeIn = $('code'); nick.value = store.get('-nick', '');
 const say = m => $('join-msg').textContent = m || '';
 function toOnline(msg) { mode = 'online'; show('online'); $('join').hidden = false; $('lobby').hidden = true; $('online-h').textContent = 'Play with friends'; say(msg); }
-function setInfo(m) { Object.assign(NET, {ready: m.ready, on: m.on, host: m.host, end: m.left == null ? 0 : performance.now() + m.left}); }
+function setInfo(m) { setPact(m); Object.assign(NET, {ready: m.ready, on: m.on, host: m.host, end: m.left == null ? 0 : performance.now() + m.left}); }
 function leaveNet() { NET = null; resetChat(); queue = []; clearTimeout(draftT); $('lost').hidden = true; Net.leave(); store.set('-room', null); if (location.hash.startsWith('#join-')) history.replaceState(null, '', location.pathname); }
 function connect(code) {
   code = code.trim().toUpperCase(); if (!nick.value.trim()) { nick.focus(); return say('Enter a name so your friends know who you are.'); } if (!CODE.test(code)) { codeIn.focus(); return say('Room codes have five letters or numbers.'); }
@@ -187,19 +188,26 @@ function onMessage(m) {
   if (!NET) return; NET.in = true; roster(m.people);
   if (m.t === 'lobby') return lobby(m);
   if (m.t === 'chat') return hear(m);
-  if (m.t === 'error') { Sound.no(); if (m.of === 'chat') return refused(m.msg); return S ? flashHint(m.msg) : banner(m.msg, '', '#ff6a4d'); }
+  if (m.t === 'pact') { setPact(m); if (m.note) pactNote(m.note); return; }
+  if (m.t === 'error') { Sound.no(); if (m.of === 'chat') return refused(m.msg); if (m.of === 'pact') return chat.open ? say2(m.msg) : flashHint(m.msg); return S ? flashHint(m.msg) : banner(m.msg, '', '#ff6a4d'); }
   if (m.t === 'status') { if (S && m.turn === (queue.at(-1)?.state ?? S).turn) { setInfo(m); if (mode === 'plan' && m.ready[0]) { mode = 'sent'; setSel(-1); } if (['hq', 'plan', 'sent', 'watch'].includes(mode) && !dragging()) render(); } return; }
   if (m.t === 'turn') { queue.push(m); setInfo(m); if (mode === 'play') $('c-skip')?.click(); else nextTurn(); return; }
   if (m.t === 'state') {
-    if (S && mode === 'play' && S.turn === m.state.turn) return setInfo(m); // reconnected while the turn plays out
+    if (S && mode === 'play' && S.turn === m.state.turn) { setInfo(m); NET.late = m.state; if (m.note) pactNote(m.note); return; } // reconnected, or an alliance changed, while the turn plays out
+    if (S && S.turn === m.state.turn && m.phase === 'plan' && (mode === 'plan' || mode === 'sent')) return refresh(m);
     const fresh = !S, before = mode, same = S?.turn === m.state.turn; queue = []; clearInterval(fly); S = m.state; setInfo(m); paint(S.players[0].f); V.cinematic(null); if (fresh || m.phase !== 'over') $('modal').hidden = true; show('hud');
     if (m.phase === 'over') return finish();
     if (m.phase === 'hq') { mode = 'hq'; push(); V.view.vis.fill(true); if (before !== 'hq') { V.overview(); banner('Place your headquarters', 'First come, first served', F(0).color, 2200); Sound.turn(); } else { const h = S.players[0].hq; if (h >= 0 && NET.hq !== h) { V.ring(V.anchor[h], 7, F(0).color); Sound.boom(.6); } } NET.hq = S.players[0].hq; return render(); }
     if (same && before === 'plan') m.ord = ord; hist = []; ord = m.ord; startTurn(same && before !== 'hq'); if (m.ready[0] && mode === 'plan') { mode = 'sent'; render(); } else if (same) save();
   }
 }
+// New facts about the turn being planned: keep the camera and the orders, minus attacks on a new ally.
+function refresh(m) {
+  S = m.state; setInfo(m); const ok = o => o.kind === 'airlift' || o.kind === 'fortify' || !G.allied(S, 0, S.owner[o.to]), n = ord.moves.length + ord.ops.length; ord.moves = ord.moves.filter(ok); ord.ops = ord.ops.filter(ok); hist = hist.filter(h => ok(h.m || h.o || {to: h.t}));
+  mode = m.ready[0] ? 'sent' : 'plan'; if (dst >= 0 && G.allied(S, 0, S.owner[dst]) || mode === 'sent') setSel(-1); else setSel(sel, dst); push(); refreshOrders(); save(); render(); if (m.note) pactNote(m.note); if (n > ord.moves.length + ord.ops.length) flashHint('Attacks on your new ally were cancelled.');
+}
 const dragging = () => document.activeElement?.id === 'rng' && document.activeElement.matches(':active');
-function nextTurn() { if (!NET || mode === 'play' || !queue.length) return; const m = queue.shift(), o0 = S.owner.slice(), a0 = S.army.slice(); S = m.state; if (mode === 'plan') flashHint('Time is up.'); play(m.ev, o0, a0); }
+function nextTurn() { if (!NET || mode === 'play' || !queue.length) return; const m = queue.shift(); NET.note = m.note; NET.late = null; const o0 = S.owner.slice(), a0 = S.army.slice(); S = m.state; if (mode === 'plan') flashHint('Time is up.'); play(m.ev, o0, a0); }
 function lobby(m) {
   if (S) { V.view.show = false; V.view.sel = -1; V.setOrders([]); S = null; $('modal').hidden = true; const n = NET; NET = null; toTitle(); NET = n; } mode = 'online'; show('online'); $('join').hidden = true; $('lobby').hidden = false; $('online-h').textContent = m.host ? 'Your room' : 'Waiting for the host to start'; $('room-code').textContent = m.code; if (location.hash !== '#join-' + m.code) history.replaceState(null, '', '#join-' + m.code);
   const mine = m.seats.find(q => q.you); if (mine) paint(mine.f);
@@ -217,7 +225,7 @@ const say2 = m => { $('say').placeholder = m; setTimeout(() => $('say').placehol
 function resetChat() { Object.assign(chat, {open: false, at: 0, list: [], people: [], sent: null, key: ''}); chat.unread.clear(); chat.muted.clear(); chat.drafts.clear(); $('say').value = ''; $('toast').hidden = true; drawChat(); }
 function openChat(v, focus = true) { if (v && !NET) return; chat.open = v; if (v) { chat.unread.delete(chat.at); $('toast').hidden = true; $('log').dataset.was = ''; } drawChat(); if (v && focus) $('say').focus({preventScroll: true}); else if (!v) document.activeElement?.blur?.(); }
 // Each thread keeps its own unsent text, so a private message can't end up in front of everyone.
-function openThread(id, focus = true) { if (id && !person(id)) id = 0; if (id !== chat.at) { chat.drafts.set(chat.at, $('say').value); chat.at = id; $('say').value = chat.drafts.get(id) || ''; } openChat(true, focus); }
+function openThread(id, focus = true) { if (id && !person(id)) id = 0; if (id !== chat.at) { chat.drafts.set(chat.at, $('say').value); chat.at = id; sure = 0; $('say').value = chat.drafts.get(id) || ''; } openChat(true, focus); }
 function roster(list) { if (!list) return; const k = JSON.stringify(list); if (k === chat.key) return; chat.key = k; chat.people = list; if (chat.at && !person(chat.at)) { const o = chat.open; openThread(0, false); if (!o) openChat(false); } drawChat(); }
 function refused(m) { Sound.no(); say2(m); const s = chat.sent; chat.sent = null; if (!s) return; if (s.to === chat.at) { if (!$('say').value) $('say').value = s.text; } else if (!chat.drafts.get(s.to)) chat.drafts.set(s.to, s.text); }
 function hear(m) {
@@ -227,6 +235,24 @@ function hear(m) {
     if (!chat.open) { const t = $('toast'); t.style.setProperty('--c', FACTIONS[x.f].color); t.innerHTML = '<span><b></b> </span>'; t.querySelector('b').textContent = k ? `${x.name}, privately:` : x.name; t.firstChild.append(x.text); t.hidden = false; t.onclick = () => openThread(k); clearTimeout(chat.toast); chat.toast = setTimeout(() => t.hidden = true, 6000); } }
   drawChat();
 }
+// ---------- alliances: only the two players involved are told anything
+function setPact(m) { if (m.pact === undefined) return; NET.pact = m.pact; NET.offers = m.offers; for (const id of m.offers.in) if (!chat.open && !chat.unread.get(id) && !chat.muted.has(id) && !NET.seen?.has(id)) chat.unread.set(id, 1); NET.seen = new Set(m.offers.in); if (S?.pacts && m.pact && S.pacts[0]) S.pacts[0].ends = m.pact.ends; drawChat(); }
+function pactNote({kind, who: id}) {
+  const n = person(id)?.name ?? 'A player', f = FACTIONS[person(id)?.f ?? 0].color; if (kind === 'offer' && chat.muted.has(id)) return; kind === 'allied' ? Sound.zone() : kind === 'broke' || kind === 'ended' ? Sound.no() : Sound.message();
+  const t = {offer: [`${n} offers you an alliance`, 'Answer in their chat tab'], allied: [`Allied with ${n}`, S?.fog ? 'You share sight and cannot attack each other' : 'You cannot attack each other'], declined: [`${n} turned down your alliance`, ''], ending: ['Notice given', `Your alliance with ${n} holds through turn ${NET.pact?.ends}`], broke: [`${n} is ending your alliance`, `It holds through turn ${NET.pact?.ends}. After that they can attack.`], ended: [`Alliance with ${n} is over`, 'You can attack each other again'], twoleft: [`Alliance with ${n} is over`, 'Only two sides are left']}[kind];
+  if (t) banner(t[0], t[1], f, 3400);
+}
+let sure = 0;
+function drawPact() {
+  const el = $('pact'), id = chat.at, o = person(id), seat = o && S ? S.players.findIndex((q, i) => i && q.name && q.f === o.f) : -1, on = NET && S && S.winner == null && seat > 0 && S.players[seat].alive && S.players[0].alive && mode !== 'hq'; el.hidden = !on; if (!on) return;
+  const P = NET.pact, off = NET.offers || {in: [], out: []}, only = S.players.filter(q => q.alive).length < 3; let text, acts = [];
+  if (P?.with === id) { if (P.ends) text = `Alliance ends after turn ${P.ends}`; else if (sure === id) { text = `End it? It still holds through turn ${S.turn + 1}.`; acts = [['break', 'End it', 1], ['keep', 'Keep']]; } else { text = S.fog ? 'Allied: shared sight, no attacks' : 'Allied: no attacks'; acts = [['sure', 'End alliance']]; } }
+  else if (off.in.includes(id)) { text = P ? 'Offers an alliance, but you already have an ally' : 'Offers you an alliance'; acts = [...(P ? [] : [['accept', 'Accept', 1]]), ['decline', 'Decline']]; }
+  else if (off.out.includes(id)) { text = 'Alliance offered'; acts = [['withdraw', 'Withdraw']]; }
+  else if (P) text = 'You can only have one ally at a time'; else if (only) { el.hidden = true; return; } else { text = 'No alliance'; acts = [['offer', 'Offer alliance', 1]]; }
+  const key = id + text; if (el.dataset.key === key) return; const had = el.contains(document.activeElement); el.dataset.key = key; el.innerHTML = '<span></span>' + acts.map(([k, l, y]) => `<button type="button" data-do="${k}" class="${y ? 'yes' : ''}">${l}</button>`).join(''); el.firstChild.textContent = text;
+  el.querySelectorAll('button').forEach(b => b.onclick = () => { Sound.click(); const k = b.dataset.do; sure = k === 'sure' ? id : 0; if (k !== 'sure' && k !== 'keep') Net.send({t: 'pact', do: k, with: id}); drawPact(); }); if (had) el.querySelector('button')?.focus();
+}
 function mute(id) { if (chat.muted.has(id)) chat.muted.delete(id); else { chat.muted.add(id); chat.unread.delete(id); } drawChat(); }
 function drawChat() {
   const total = [...chat.unread.values()].reduce((a, b) => a + b, 0), at = chat.at, other = person(at);
@@ -235,7 +261,7 @@ function drawChat() {
   const tabs = $('tabs'), others = chat.people.filter(q => q.id !== chat.you), html = [{id: 0, name: 'Everyone', on: true}, ...others].map(q => { const n = chat.unread.get(q.id) || 0; return `<button type="button" data-id="${+q.id}" aria-pressed="${q.id === at}" class="${q.on ? '' : 'off'}" title="${q.id ? `Private messages with ${esc(q.name)}${q.on ? '' : ', offline'}` : 'Everyone in the room'}" ${q.id ? `style="--c:${FACTIONS[q.f].color}"` : ''}><span>${esc(q.name)}</span>${n ? `<i>${Math.min(99, n)}</i>` : ''}</button>`; }).join('');
   tabs.hidden = !others.length; if (tabs.dataset.html !== html) { const f = tabs.contains(document.activeElement) ? document.activeElement.dataset.id : null; tabs.dataset.html = html; tabs.innerHTML = html; tabs.querySelectorAll('button').forEach(b => b.onclick = () => { Sound.click(); openThread(+b.dataset.id); }); if (f) tabs.querySelector(`[data-id="${f}"]`)?.focus(); tabs.querySelector('[aria-pressed=true]')?.scrollIntoView({block: 'nearest', inline: 'nearest'}); }
   $('private').hidden = !at; if (at) { $('private').firstChild.textContent = other?.on ? `Only you and ${other.name} see this` : `${other?.name} is offline and gets this on return`; $('btn-mute').textContent = chat.muted.has(at) ? 'Unmute' : 'Mute'; $('btn-mute').onclick = () => mute(at); }
-  $('f-chat').style.setProperty('--to', at && other ? FACTIONS[other.f].color : ''); if (!at) $('f-chat').style.removeProperty('--to'); $('say').placeholder = hint2(); $('say').setAttribute('aria-label', hint2());
+  $('chat').style.setProperty('--to', other ? FACTIONS[other.f].color : 'var(--fac)'); drawPact(); $('f-chat').style.setProperty('--to', at && other ? FACTIONS[other.f].color : ''); if (!at) $('f-chat').style.removeProperty('--to'); $('say').placeholder = hint2(); $('say').setAttribute('aria-label', hint2());
   const log = $('log'), end = log.scrollHeight - log.scrollTop - log.clientHeight < 40 || log.dataset.was !== at + '-', done = new Set(), note = t => { const p = document.createElement('p'); p.className = 'none'; p.textContent = t; log.append(p); }; log.innerHTML = '';
   const lines = chat.list.filter(x => thread(x) === at);
   for (const x of lines) {

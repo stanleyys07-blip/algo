@@ -7,6 +7,7 @@ export function viewState(G, S, p, names) {
   return {
     v: 1, turn: S.turn, diff: S.diff, goal: S.goal, fog: !open, winner: rot(S.winner),
     owner: S.owner.map((o, t) => placing || !see(t) ? -1 : rot(o)), army: S.army.map((a, t) => see(t) || placing ? a : 0),
+    pacts: (S.pacts || []).filter(x => x.a === p || x.b === p).map(x => ({a: 0, b: rot(x.a === p ? x.b : x.a), ends: x.ends || null})), // only ever your own
     counts: rotate(G.counts(S), p), history: S.history.map(h => rotate(h, p)),
     players: S.players.map((_, i) => { const q = S.players[back(i)]; return {f: q.f, human: q.human, alive: q.alive, name: names[back(i)], intel: i === 0 ? q.intel : 0, hq: q.hq >= 0 && see(q.hq) && !placing ? q.hq : -1, ...(i === 0 ? {stats: q.stats} : {})}; }),
   };
@@ -24,6 +25,7 @@ export function viewEvents(G, S0, ev, p, open) {
     const see = t => !vis || vis[t] || old[t], after = e.after.filter(([t]) => see(t)).map(([t, o, a]) => [t, rot(o), a]);
     const reveal = vis ? owner.map((_, t) => t).filter(t => vis[t] && !old[t] && !e.after.some(x => x[0] === t)).map(t => [t, rot(owner[t]), army[t]]) : [];
     const c = {...e, after}; if (reveal.length) c.reveal = reveal; for (const k of ['p', 'd', 'by', 'victim', 'hqFell']) if (k in c) c[k] = rot(c[k]);
+    if (e.type === 'stand' && e.p !== p && e.d !== p) continue; // would give the alliance away
     if (e.type === 'zone' && !open && e.p !== p) continue;
     if (!e.after.length) { out.push(c); continue; }
     if (after.length === e.after.length) out.push(c); else if (after.length) out.push({type: 'sync', after, ...(reveal.length ? {reveal} : {})});

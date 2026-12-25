@@ -36,6 +36,7 @@ How it behaves:
 - A turn resolves when everyone is ready or the timer runs out. Orders made so far still count.
 - A player offline for 60 seconds is no longer waited for, and AI plays their turns until they return. If everyone leaves, the match pauses.
 - Chat has a tab for everyone and one per player. Private messages are sent only to the two people involved, and an offline player gets theirs on return. They are not end-to-end encrypted: whoever runs the server could read them in its storage. The room keeps the latest 60 public and 60 private messages; each player can send 5 every 8 seconds, and can mute others from their tab.
+- Two players can ally from each other's chat tab. Allies cannot attack or airstrike each other and share sight in fog. Each player can have one ally. Only the pair is told. Ending an alliance leaves it in force for the current turn and the next one. It ends at once when only two sides are left, and there is always a single winner.
 - Rooms are deleted after 24 hours without anyone in them.
 - There are no accounts. A random ID in the browser holds your seat, so rejoin from the same browser.
 - Anyone who can reach the site can create rooms; add a Cloudflare rate-limiting rule on `/api/rooms` before sharing it widely.

@@ -45,6 +45,7 @@ export class Room {
       if (m.t === 'start') return this.start(); return;
     }
     if (d.phase === 'over') { if (m.t === 'again' && d.host === id) { Object.assign(d, {phase: 'lobby', S: null, drafts: [], ready: [], deadline: 0}); d.people = d.people.filter(x => this.here(x)); this.fit(); this.lobby(); } return; }
+    if (m.t === 'pact') return d.phase === 'plan' ? this.pact(q, p, m, no) : undefined;
     if (d.phase === 'hq') { if (m.t !== 'hq' || d.S.players[p].hq >= 0) return; if (!this.G.canSettle(d.S, p, m.at)) return no('That spot is taken. Pick another.'); this.G.settle(d.S, p, m.at); d.people.forEach(x => this.sendState(x.id)); this.status(); return this.advance(); }
     if (m.turn !== d.S.turn || !d.S.players[p].alive) return; // late message from an earlier turn
     if (m.t === 'draft' && !d.ready[p]) d.drafts[p] = this.G.sanitize(d.S, p, m.ord);
@@ -64,8 +65,28 @@ export class Room {
   roster() { return this.d.people.map(q => ({id: q.id, name: q.name, f: q.f, on: this.here(q)})); }
   start() {
     const d = this.d; d.people = d.people.filter(q => this.here(q)); this.fit(); const o = d.opts;
-    d.S = this.G.newGame({seats: d.people.map(q => q.f), rivals: o.ai, diff: o.diff, goal: o.goal, fog: o.fog, seed: this.io.seed()}); d.phase = 'hq'; d.drafts = []; d.ready = []; this.clock(); d.people.forEach(q => this.sendState(q.id)); this.status();
+    d.S = this.G.newGame({seats: d.people.map(q => q.f), rivals: o.ai, diff: o.diff, goal: o.goal, fog: o.fog, seed: this.io.seed()}); d.S.pacts = []; d.offers = []; d.phase = 'hq'; d.drafts = []; d.ready = []; this.clock(); d.people.forEach(q => this.sendState(q.id)); this.status();
   }
+  // Alliances are secret: updates go only to the two players involved.
+  pact(q, p, m, no) {
+    const d = this.d, S = d.S, G = this.G, o = this.person(m.with), r = o ? this.seat(o.id) : -1, bad = t => no(t, 'pact'); d.offers ||= []; S.pacts ||= [];
+    if (!o || o === q || !S.players[p].alive || !S.players[r].alive) return bad('That player is out of the war.');
+    const from = (x, y) => d.offers.some(z => z.from === x.id && z.to === y.id), drop = (x, y) => { d.offers = d.offers.filter(z => !(z.from === x.id && z.to === y.id)); }, tell = (x, kind) => this.tellPact(x, {kind, who: x === q ? o.id : q.id});
+    if (m.do === 'break') { const x = G.pactOf(S, p); if (!G.allied(S, p, r) || x.ends) return; x.ends = S.turn + 1; this.sendState(q.id, {kind: 'ending', who: o.id}); return this.sendState(o.id, {kind: 'broke', who: q.id}); }
+    if (m.do === 'withdraw') { if (from(q, o)) { drop(q, o); tell(q, null); tell(o, null); } return; }
+    if (m.do === 'decline') { if (from(o, q)) { drop(o, q); tell(q, null); tell(o, 'declined'); } return; }
+    if (m.do !== 'offer' && m.do !== 'accept') return; if (S.players.filter(x => x.alive).length < 3) return bad('Only two sides are left, so there is no one to ally against.'); if (G.allyOf(S, p) >= 0) return bad('You already have an ally.');
+    if (!from(o, q)) { // a fresh offer
+      if (m.do === 'accept') return bad('That offer is gone.'); if (from(q, o)) return; if (q.asked?.turn !== S.turn) q.asked = {turn: S.turn, ids: []}; if (q.asked.ids.includes(o.id)) return bad('You already asked them this turn. Try again next turn.');
+      q.asked.ids.push(o.id); d.offers.push({from: q.id, to: o.id}); tell(q, null); return tell(o, 'offer');
+    }
+    if (G.allyOf(S, r) >= 0) { drop(o, q); tell(q, null); tell(o, null); return bad('That offer is gone.'); }
+    S.pacts.push({a: p, b: r, ends: null}); drop(o, q); drop(q, o); d.offers = d.offers.filter(z => z.from !== q.id && z.from !== o.id); // neither can take another ally now
+    for (const i of [p, r]) if (d.drafts[i]) d.drafts[i] = G.sanitize(S, i, d.drafts[i]); // attacks on the new ally are off
+    this.sendState(q.id, {kind: 'allied', who: o.id}); this.sendState(o.id, {kind: 'allied', who: q.id});
+  }
+  tellPact(q, note) { if (this.here(q)) this.io.send(q.id, {t: 'pact', ...this.pactInfo(this.seat(q.id)), ...(note.kind ? {note} : {})}); }
+  pactInfo(p) { const d = this.d, id = d.people[p].id, x = this.G.pactOf(d.S, p), o = d.offers || []; return {pact: x ? {with: d.people[this.G.allyOf(d.S, p)].id, ends: x.ends || null} : null, offers: {in: o.filter(z => z.to === id).map(z => z.from), out: o.filter(z => z.from === id).map(z => z.to)}}; }
   clock(extra = 0) { const d = this.d, ms = d.phase === 'hq' ? HQ_TIME : d.opts.timer * 1000; d.deadline = ms ? this.io.now() + ms + extra : 0; }
   // Someone we no longer wait for: they left, or have been gone past the grace period.
   absent(q) { return q.left || (!this.io.online(q.id) && this.io.now() - q.away >= GRACE); }
@@ -78,13 +99,14 @@ export class Room {
   resolve() {
     const d = this.d, S = d.S, G = this.G, before = {...S, players: S.players.map(q => ({...q})), owner: S.owner.slice(), army: S.army.slice()};
     const orders = S.players.map((q, p) => { if (!q.alive) return null; const h = d.people[p]; if (!h) return G.think(S, p); if (used(d.drafts[p]) || d.ready[p] || this.here(h)) return G.autoDeploy(S, p, d.drafts[p] || blank()); return G.think(S, p); });
-    const ev = G.resolve(S, orders); d.drafts = []; d.ready = []; d.phase = S.winner != null ? 'over' : 'plan';
+    const ev = G.resolve(S, orders); d.offers = (d.offers || []).filter(z => [z.from, z.to].every(i => S.players[this.seat(i)]?.alive));
+    const ended = p => { const o = G.allyOf(before, p); return o >= 0 && S.winner == null && G.allyOf(S, p) < 0 && S.players[p].alive && S.players[o].alive ? {note: {kind: G.pactOf(before, p).ends ? 'ended' : 'twoleft', who: d.people[o].id}} : {}; }; d.drafts = []; d.ready = []; d.phase = S.winner != null ? 'over' : 'plan';
     if (d.phase === 'over') d.deadline = 0; else this.clock(Math.min(45e3, 4e3 + ev.filter(e => e.type !== 'deploy').length * 500)); // time to watch the turn play out
-    d.people.forEach((q, p) => { if (this.here(q)) this.io.send(q.id, {t: 'turn', ev: viewEvents(G, before, ev, p, !before.fog || !before.players[p].alive), state: this.view(p), ...this.info(p)}); }); this.touch();
+    d.people.forEach((q, p) => { if (this.here(q)) this.io.send(q.id, {t: 'turn', ev: viewEvents(G, before, ev, p, !before.fog || !before.players[p].alive), state: this.view(p), ...this.info(p), ...ended(p)}); }); this.touch();
   }
   view(p) { return viewState(this.G, this.d.S, p, this.d.S.players.map((_, i) => this.d.people[i]?.name ?? null)); }
-  info(p) { const d = this.d, n = d.S.players.length, by = f => rotate(Array.from({length: n}, (_, i) => f(i)), p); return {people: this.roster(), phase: d.phase, left: d.deadline ? Math.max(0, d.deadline - this.io.now()) : null, ready: by(i => !d.people[i] || (d.phase === 'hq' ? d.S.players[i].hq >= 0 : !!d.ready[i])), on: by(i => !d.people[i] || this.here(d.people[i])), host: d.host === d.people[p].id}; }
-  sendState(id) { const p = this.seat(id), q = this.d.people[p]; if (!q || !this.here(q)) return; this.io.send(id, {t: 'state', state: this.view(p), ord: this.d.drafts[p] || blank(), ...this.info(p)}); }
+  info(p) { const d = this.d, n = d.S.players.length, by = f => rotate(Array.from({length: n}, (_, i) => f(i)), p); return {people: this.roster(), ...this.pactInfo(p), phase: d.phase, left: d.deadline ? Math.max(0, d.deadline - this.io.now()) : null, ready: by(i => !d.people[i] || (d.phase === 'hq' ? d.S.players[i].hq >= 0 : !!d.ready[i])), on: by(i => !d.people[i] || this.here(d.people[i])), host: d.host === d.people[p].id}; }
+  sendState(id, note) { const p = this.seat(id), q = this.d.people[p]; if (!q || !this.here(q)) return; this.io.send(id, {t: 'state', state: this.view(p), ord: this.d.drafts[p] || blank(), ...this.info(p), ...(note ? {note} : {})}); }
   status() { if (this.d.S) this.d.people.forEach((q, p) => { if (this.here(q)) this.io.send(q.id, {t: 'status', turn: this.d.S.turn, ...this.info(p)}); }); }
   lobby() { const d = this.d; d.people.forEach(q => { if (this.here(q)) this.io.send(q.id, {t: 'lobby', people: this.roster(), code: d.code, opts: d.opts, host: d.host === q.id, seats: d.people.map(x => ({name: x.name, f: x.f, on: this.here(x), you: x === q, host: x.id === d.host}))}); }); }
 

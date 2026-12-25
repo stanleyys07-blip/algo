@@ -83,6 +83,9 @@ function create(MAP) {
   }
   const needed = (s, p, from, to, garrison, fort) => { for (let n = 1; n < 999; n++) if (clash(s, p, from, to, n, garrison, fort).win) return n; return 999; };
 
+  /* Alliances: s.pacts = [{a, b, ends}]. Allies can't attack each other and share sight. `ends` is the last protected turn once notice is given. */
+  const pactOf = (s, p) => (s.pacts || []).find(x => x.a === p || x.b === p) || null, allyOf = (s, p) => { const x = pactOf(s, p); return x ? x.a === p ? x.b : x.a : -1; }, allied = (s, p, q) => p >= 0 && q >= 0 && allyOf(s, p) === q;
+
   function resolve(s, orders) {
     const ev = [], P = s.players.length, ready = s.army.slice(), fort = new Set(), took = Array(P).fill(0), before = s.players.map((_, p) => zones.map((_, z) => holds(s, p, z)));
     const snap = (...ts) => ts.map(t => [t, s.owner[t], s.army[t]]);
@@ -93,7 +96,7 @@ function create(MAP) {
       if (o.kind !== kind || s.players[p].intel < opCost(s, p, kind)) continue;
       if (kind === 'fortify' && s.owner[o.to] === p) { fort.add(o.to); push({type: 'fortify', p, t: o.to}, o.to); }
       else if (kind === 'airlift' && s.owner[o.to] === p && s.owner[o.from] === p) { const n = Math.min(o.n, s.army[o.from] - 1); if (n < 1) continue; s.army[o.from] -= n; s.army[o.to] += n; ready[o.from] = Math.min(ready[o.from], s.army[o.from]); push({type: 'airlift', p, from: o.from, to: o.to, n}, o.from, o.to); }
-      else if (kind === 'strike' && s.owner[o.to] !== p) { const n = Math.min(s.army[o.to], Math.max(2, Math.round(s.army[o.to] * .4))); s.army[o.to] -= n; ready[o.to] = Math.min(ready[o.to], s.army[o.to]); push({type: 'strike', p, t: o.to, n, victim: s.owner[o.to]}, o.to); }
+      else if (kind === 'strike' && s.owner[o.to] !== p && !allied(s, p, s.owner[o.to])) { const n = Math.min(s.army[o.to], Math.max(2, Math.round(s.army[o.to] * .4))); s.army[o.to] -= n; ready[o.to] = Math.min(ready[o.to], s.army[o.to]); push({type: 'strike', p, t: o.to, n, victim: s.owner[o.to]}, o.to); }
       else continue;
       s.players[p].intel -= opCost(s, p, kind);
     }
@@ -102,6 +105,7 @@ function create(MAP) {
     for (const [p, m] of queue) {
       if (s.owner[m.from] !== p || !nb[m.from].includes(m.to)) continue;
       const n = Math.min(m.n, ready[m.from], s.army[m.from] - 1); if (n < 1) continue;
+      if (allied(s, p, s.owner[m.to])) { push({type: 'stand', p, d: s.owner[m.to], from: m.from, to: m.to, n}, m.from, m.to); continue; } // an ally got there first
       ready[m.from] -= n; s.army[m.from] -= n;
       if (s.owner[m.to] === p) { s.army[m.to] += n; push({type: 'move', p, from: m.from, to: m.to, n}, m.from, m.to); continue; }
       const d = s.owner[m.to], g = s.army[m.to], c = clash(s, p, m.from, m.to, n, g, fort.has(m.to));
@@ -117,19 +121,19 @@ function create(MAP) {
     const c = counts(s), alive = s.players.map((q, p) => p).filter(p => s.players[p].alive), top = alive.reduce((a, b) => c[b] > c[a] ? b : a, alive[0]);
     if (alive.length === 1 || c[top] >= goalCount(s)) s.winner = top;
     else if (s.players.some(q => q.human) && !s.players.some(q => q.human && q.alive)) s.winner = top;
-    s.turn++; s.history.push(c);
+    s.turn++; s.history.push(c); if (s.pacts) s.pacts = s.pacts.filter(x => s.players[x.a].alive && s.players[x.b].alive && alive.length > 2 && !(x.ends && s.turn > x.ends));
     if (s.winner != null) push({type: 'win', p: s.winner});
     return ev;
   }
   const goalCount = s => Math.ceil(N * s.goal / 100);
 
   function think(s, p) {
-    const D = DIFF[s.diff], me = i => s.owner[i] === p, jitter = () => 1 + (rng(s) - .5) * 2 * D.noise;
+    const D = DIFF[s.diff], me = i => s.owner[i] === p, ally = allyOf(s, p), foe = i => s.owner[i] !== p && (ally < 0 || s.owner[i] !== ally), jitter = () => 1 + (rng(s) - .5) * 2 * D.noise;
     const own = s.owner.map((o, i) => o === p ? i : -1).filter(i => i >= 0), out = {deploy: {}, moves: [], ops: []};
     if (!own.length) return out;
     let cash = income(s, p).total, intel = s.players[p].intel;
     const army = s.army.slice(), spent = Array(N).fill(0), c = counts(s), leader = c.indexOf(Math.max(...c));
-    const threat = own.reduce((m, i) => (m[i] = Math.max(0, ...nb[i].filter(j => s.owner[j] >= 0 && !me(j)).map(j => s.army[j] - 1)), m), {});
+    const threat = own.reduce((m, i) => (m[i] = Math.max(0, ...nb[i].filter(j => s.owner[j] >= 0 && foe(j)).map(j => s.army[j] - 1)), m), {});
     const worth = t => {
       const z = zones[zoneOf[t]], mine = z.t.filter(me).length, frac = (mine + 1) / z.t.length; let v = 2 + z.bonus / z.t.length * 2 + frac * frac * z.bonus * 1.6;
       const o = s.owner[t]; if (o >= 0) { v += 1.2; if (holds(s, o, zoneOf[t])) v += z.bonus * 1.3; if (o === leader && c[o] > N * .3) v += 3; if (s.players.some(q => q.hq === t)) v += 6; }
@@ -140,7 +144,7 @@ function create(MAP) {
     const hq = s.players[p].hq;
     for (const i of own) if ((i === hq || holds(s, p, zoneOf[i])) && threat[i] * ATTACK > army[i] * terrain[i].def) put(i, Math.min(Math.ceil(cash * .4), Math.ceil(threat[i] * ATTACK - army[i]) + 1));
     if (hq >= 0 && me(hq) && intel >= opCost(s, p, 'fortify') && threat[hq] * ATTACK > army[hq]) { out.ops.push({kind: 'fortify', to: hq}); intel -= opCost(s, p, 'fortify'); }
-    const goals = []; for (const a of own) for (const t of nb[a]) if (!me(t)) goals.push([a, t, worth(t) * jitter()]);
+    const goals = []; for (const a of own) for (const t of nb[a]) if (foe(t)) goals.push([a, t, worth(t) * jitter()]);
     const taken = new Set();
     for (let guard = 0; guard < 60; guard++) {
       let best = null;
@@ -153,13 +157,13 @@ function create(MAP) {
       if (!best) break;
       put(best.a, best.short); spent[best.a] += best.need; taken.add(best.t); out.moves.push({from: best.a, to: best.t, n: best.need});
     }
-    const front = own.filter(i => nb[i].some(j => !me(j)));
-    if (cash > 0 && front.length) { const f = front.map(i => [Math.max(...nb[i].filter(j => !me(j)).map(worth)) + threat[i] * .5, i]).sort((x, y) => y[0] - x[0]); put(f[0][1], Math.ceil(cash * .7)); put((f[1] || f[0])[1], cash); }
+    const front = own.filter(i => nb[i].some(foe));
+    if (cash > 0 && front.length) { const f = front.map(i => [Math.max(...nb[i].filter(foe).map(worth)) + threat[i] * .5, i]).sort((x, y) => y[0] - x[0]); put(f[0][1], Math.ceil(cash * .7)); put((f[1] || f[0])[1], cash); }
     if (cash > 0) put(own[0], cash);
     // softening strike on the stiffest stack next to us
     if (intel >= opCost(s, p, 'strike')) { const t = goals.map(g => g[1]).filter(t => s.owner[t] >= 0 && s.army[t] >= 6).sort((a, b) => s.army[b] - s.army[a])[0]; if (t != null) out.ops.push({kind: 'strike', to: t}); }
     // spare front-line armies pile onto the attack; the interior marches to the front
-    for (const m of out.moves) { const free = army[m.from] - 1 - spent[m.from], keep = threat[m.from] > 3 ? Math.ceil(free * .5) : 0, x = Math.max(0, free - keep); if (x && nb[m.from].filter(j => !me(j)).length <= 1) { m.n += x; spent[m.from] += x; } }
+    for (const m of out.moves) { const free = army[m.from] - 1 - spent[m.from], keep = threat[m.from] > 3 ? Math.ceil(free * .5) : 0, x = Math.max(0, free - keep); if (x && nb[m.from].filter(foe).length <= 1) { m.n += x; spent[m.from] += x; } }
     const d = hops(front.length ? front : own);
     for (const i of own) if (!front.includes(i)) { const free = army[i] - 1 - spent[i], j = nb[i].filter(j => me(j) && d[j] < d[i])[0]; if (free > 0 && j != null) out.moves.push({from: i, to: j, n: free}); }
     return out;
@@ -167,7 +171,7 @@ function create(MAP) {
   /* Reinforcements nobody placed go to the most threatened territory. */
   function autoDeploy(s, p, o) {
     const left = income(s, p).total - Object.values(o.deploy).reduce((a, b) => a + b, 0), own = s.owner.map((q, i) => q === p ? i : -1).filter(i => i >= 0); if (left <= 0 || !own.length) return o;
-    const t = own.map(i => [nb[i].filter(j => s.owner[j] >= 0 && s.owner[j] !== p).reduce((n, j) => n + s.army[j], 0), i]).sort((a, b) => b[0] - a[0])[0][1]; o.deploy[t] = (o.deploy[t] || 0) + left; return o;
+    const t = own.map(i => [nb[i].filter(j => s.owner[j] >= 0 && s.owner[j] !== p && !allied(s, p, s.owner[j])).reduce((n, j) => n + s.army[j], 0), i]).sort((a, b) => b[0] - a[0])[0][1]; o.deploy[t] = (o.deploy[t] || 0) + left; return o;
   }
   /* Rebuilds orders from untrusted input, keeping only what this player could really have ordered. */
   function sanitize(s, p, raw) {
@@ -178,14 +182,14 @@ function create(MAP) {
     for (const o of Array.isArray(raw.ops) ? raw.ops.slice(0, 9) : []) {
       if (!o || !Object.hasOwn(OPS, o.kind) || !ok(o.to) || intel < opCost(s, p, o.kind)) continue; let c = {kind: o.kind, to: o.to};
       if (o.kind === 'airlift') { if (!mine(o.to) || !mine(o.from) || o.from === o.to || !num(o.n)) continue; c.from = o.from; c.n = Math.min(o.n, free[o.from]); if (c.n < 1) continue; free[o.from] -= c.n; }
-      else { if (seen.has(o.kind + o.to) || (o.kind === 'fortify') !== mine(o.to) || (o.kind === 'strike' && !nb[o.to].some(mine))) continue; seen.add(o.kind + o.to); }
+      else { if (seen.has(o.kind + o.to) || (o.kind === 'fortify') !== mine(o.to) || (o.kind === 'strike' && (!nb[o.to].some(mine) || allied(s, p, s.owner[o.to])))) continue; seen.add(o.kind + o.to); }
       intel -= opCost(s, p, o.kind); out.ops.push(c);
     }
-    for (const m of Array.isArray(raw.moves) ? raw.moves.slice(0, 400) : []) { if (!m || !mine(m.from) || !ok(m.to) || !nb[m.from].includes(m.to) || !num(m.n) || seen.has(m.from + '>' + m.to)) continue; const n = Math.min(m.n, free[m.from]); if (n < 1) continue; free[m.from] -= n; seen.add(m.from + '>' + m.to); out.moves.push({from: m.from, to: m.to, n}); }
+    for (const m of Array.isArray(raw.moves) ? raw.moves.slice(0, 400) : []) { if (!m || !mine(m.from) || !ok(m.to) || !nb[m.from].includes(m.to) || allied(s, p, s.owner[m.to]) || !num(m.n) || seen.has(m.from + '>' + m.to)) continue; const n = Math.min(m.n, free[m.from]); if (n < 1) continue; free[m.from] -= n; seen.add(m.from + '>' + m.to); out.moves.push({from: m.from, to: m.to, n}); }
     return out;
   }
-  function visible(s, p) { if (!s.fog || s.winner != null) return Array(N).fill(true); const v = s.owner.map(o => o === p); s.owner.forEach((o, i) => { if (o === p) nb[i].forEach(j => v[j] = true); }); return v; }
-  return {T, N, idx, nb, zones, zoneOf, isSea, terrain, newGame, placeHQs, fillHQs, canSettle, settle, autoDeploy, sanitize, counts, holds, income, opCost, defence, clash, needed, resolve, goalCount, think, visible, hops};
+  function visible(s, p) { if (!s.fog || s.winner != null) return Array(N).fill(true); const q = allyOf(s, p), ours = o => o === p || (q >= 0 && o === q), v = s.owner.map(ours); s.owner.forEach((o, i) => { if (ours(o)) nb[i].forEach(j => v[j] = true); }); return v; }
+  return {T, N, idx, nb, zones, zoneOf, isSea, terrain, newGame, placeHQs, fillHQs, canSettle, settle, autoDeploy, sanitize, counts, holds, income, opCost, defence, clash, needed, resolve, goalCount, think, visible, pactOf, allyOf, allied, hops};
 }
 root.LM = {FACTIONS, OPS, DIFF, MAX_INTEL, create};
 })(typeof window === 'undefined' ? globalThis : window);
