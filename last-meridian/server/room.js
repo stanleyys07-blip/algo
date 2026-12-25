@@ -1,13 +1,14 @@
 // One match. Pure logic: the host passes in the clock and the ways to send and save.
 import {viewState, viewEvents, rotate} from './view.js';
 export const GRACE = 60e3, HQ_TIME = 90e3, TIMERS = [0, 60, 120, 300], IDLE = 24 * 3600e3;
-const clean = s => String(s ?? '').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+export const CHAT_KEEP = 60, CHAT_LEN = 200, CHAT_BURST = 5, CHAT_WINDOW = 8e3;
+const clean = (s, n = 16) => [...String(s ?? '').slice(0, 2000).replace(/\s+/g, ' ').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').trim()].slice(0, n).join('');
 const blank = () => ({deploy: {}, moves: [], ops: []}), used = o => o && (o.moves.length || o.ops.length || Object.keys(o.deploy).length);
 
 export class Room {
   // io: {now(), send(personId, message), online(personId) -> bool, seed()}
   constructor(LM, G, io, data) { this.LM = LM; this.G = G; this.io = io; this.d = data; }
-  static fresh(code, now) { return {v: 1, code, phase: 'lobby', opts: {ai: 2, diff: 'veteran', goal: 60, fog: false, timer: 120}, people: [], host: null, S: null, drafts: [], ready: [], deadline: 0, touched: now, next: 1}; }
+  static fresh(code, now) { return {v: 1, code, phase: 'lobby', opts: {ai: 2, diff: 'veteran', goal: 60, fog: false, timer: 120}, people: [], host: null, S: null, drafts: [], ready: [], deadline: 0, touched: now, next: 1, chat: [], said: 1}; }
   person(id) { return this.d.people.find(q => q.id === id); }
   seat(id) { return this.d.people.findIndex(q => q.id === id); }
   here(q) { return !q.left && this.io.online(q.id); }
@@ -22,7 +23,7 @@ export class Room {
     q.name = clean(name) || q.name || `Player ${q.id}`; q.left = false; q.away = 0; this.touch(); return {id: q.id};
   }
   // Call after the socket is registered as online.
-  joined(id) { this.pickHost(); if (this.d.phase === 'lobby') return this.lobby(); if (this.playing() && !this.d.deadline) this.clock(); this.sendState(id); this.status(); }
+  joined(id) { this.io.send(id, {t: 'chat', you: id, all: true, list: this.d.chat || []}); this.pickHost(); if (this.d.phase === 'lobby') return this.lobby(); if (this.playing() && !this.d.deadline) this.clock(); this.sendState(id); this.status(); }
   gone(id, left = false) {
     const d = this.d, q = this.person(id); if (!q) return; q.away = this.io.now(); if (left) q.left = true;
     if (d.phase === 'lobby') { if (left) d.people = d.people.filter(x => x !== q); this.pickHost(); return this.lobby(); }
@@ -36,6 +37,7 @@ export class Room {
   message(id, m) {
     const d = this.d, q = this.person(id), p = this.seat(id); if (!q || !m || typeof m !== 'object') return; this.touch(); const no = msg => this.io.send(id, {t: 'error', msg});
     if (m.t === 'leave') return this.gone(id, true);
+    if (m.t === 'chat') return this.chat(q, m.text, no);
     if (d.phase === 'lobby') {
       if (m.t === 'faction') { if (!this.LM.FACTIONS[m.f] || !Number.isInteger(m.f)) return; if (d.people.some(x => x !== q && x.f === m.f)) return no('Someone already picked that faction.'); q.f = m.f; return this.lobby(); }
       if (d.host !== id) return;
@@ -48,6 +50,12 @@ export class Room {
     if (m.t === 'draft' && !d.ready[p]) d.drafts[p] = this.G.sanitize(d.S, p, m.ord);
     else if (m.t === 'ready') { d.drafts[p] = this.G.sanitize(d.S, p, m.ord); d.ready[p] = true; this.status(); this.advance(); }
     else if (m.t === 'unready') { d.ready[p] = false; this.status(); }
+  }
+  // Everyone in the room sees every message. The room keeps the latest ones for people who reconnect.
+  chat(q, text, no) {
+    const d = this.d, now = this.io.now(); if (typeof text !== 'string' || !(text = clean(text, CHAT_LEN))) return; q.spoke = (q.spoke || []).filter(t => now - t < CHAT_WINDOW);
+    if (q.spoke.length >= CHAT_BURST) return no('Slow down a little, then send that again.'); q.spoke.push(now);
+    const line = {n: d.said = (d.said || 0) + 1, id: q.id, name: q.name, f: q.f, text}; d.chat = [...(d.chat || []), line].slice(-CHAT_KEEP); d.people.forEach(x => { if (this.here(x)) this.io.send(x.id, {t: 'chat', you: x.id, list: [line]}); });
   }
   start() {
     const d = this.d; d.people = d.people.filter(q => this.here(q)); this.fit(); const o = d.opts;

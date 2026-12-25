@@ -60,7 +60,7 @@ function how() { modal(`<h2>How to play</h2><ol>
 <li><b>Execute.</b> Everyone's orders play out at the same time, one at a time per side, so a garrison can change before you arrive.</li>
 <li><b>Use intel.</b> You gain 1 a turn, and 1 more when you capture something. Spend it on airstrikes, fortifications and airlifts.</li></ol>
 <p>Each attacker destroys 0.62 defenders, and each defender destroys 0.66 attackers. Highlands defend 10% better, mountains 25%, headquarters another 20%. A headquarters pays +3 to whoever holds it. One army always stays behind.</p>
-<p class="credit">Drag to pan, scroll or pinch to zoom. Shift-click deploys 5. Space executes, Z undoes, Esc cancels.</p><div class="acts"><button data-x class="go">Got it</button></div>`); }
+<p class="credit">Drag to pan, scroll or pinch to zoom. Shift-click deploys 5. Space executes, Z undoes, Esc cancels. Online, Enter opens chat.</p><div class="acts"><button data-x class="go">Got it</button></div>`); }
 function settings() { modal(`<h2>${S && !NET ? 'Paused' : 'Settings'}</h2><div class="opt" id="o-s"><span>Sound</span></div><div class="opt" id="o-q"><span>Graphics</span></div><div class="acts"><button data-x class="go">${S ? 'Back to the war' : 'Done'}</button>${S ? `<button id="m-how">How to play</button><button id="m-quit">${NET ? 'Leave match' : 'Save and quit'}</button>` : ''}</div><p class="credit">Map data: Natural Earth, AWS Terrain Tiles (Mapzen, SRTM, ETOPO1, GMTED2010) and NASA imagery. Territories are drawn for play and take no position on real borders.</p>`);
   segs($('o-s'), [[true, 'On'], [false, 'Off']], () => prefs.sound, setSound); segs($('o-q'), [['auto', 'Automatic'], ['high', 'High'], ['low', 'Low']], () => prefs.quality, v => { prefs.quality = v; V.quality(v); store.set('-prefs', prefs); }); if (S) { $('m-how').onclick = how; $('m-quit').onclick = () => { if (!busy) save(); skip = true; toTitle(); }; } }
 function setSound(v) { prefs.sound = v; Sound.set(v); store.set('-prefs', prefs); $('t-sound').innerHTML = icon(v ? 'i-sound' : 'i-mute'); }
@@ -177,16 +177,17 @@ const CODE = /^[A-HJ-NP-Z2-9]{5}$/, nick = $('nick'), codeIn = $('code'); nick.v
 const say = m => $('join-msg').textContent = m || '';
 function toOnline(msg) { mode = 'online'; show('online'); $('join').hidden = false; $('lobby').hidden = true; $('online-h').textContent = 'Play with friends'; say(msg); }
 function setInfo(m) { Object.assign(NET, {ready: m.ready, on: m.on, host: m.host, end: m.left == null ? 0 : performance.now() + m.left}); }
-function leaveNet() { NET = null; queue = []; clearTimeout(draftT); $('lost').hidden = true; Net.leave(); store.set('-room', null); if (location.hash.startsWith('#join-')) history.replaceState(null, '', location.pathname); }
+function leaveNet() { NET = null; resetChat(); queue = []; clearTimeout(draftT); $('lost').hidden = true; Net.leave(); store.set('-room', null); if (location.hash.startsWith('#join-')) history.replaceState(null, '', location.pathname); }
 function connect(code) {
   code = code.trim().toUpperCase(); if (!nick.value.trim()) { nick.focus(); return say('Enter a name so your friends know who you are.'); } if (!CODE.test(code)) { codeIn.focus(); return say('Room codes have five letters or numbers.'); }
   store.set('-nick', nick.value.trim()); store.set('-room', code); say('Connecting'); queue = []; NET = {code, ready: [], on: [], host: false, end: 0};
-  Net.connect(code, nick.value.trim(), {online: ok => { if (NET) $('lost').hidden = ok || !NET.in; }, fatal: m => { const was = S; NET = null; queue = []; $('lost').hidden = true; store.set('-room', null); if (was) toTitle(); toOnline(m); }, message: onMessage});
+  Net.connect(code, nick.value.trim(), {online: ok => { if (NET) $('lost').hidden = ok || !NET.in; }, fatal: m => { const was = S; NET = null; resetChat(); queue = []; $('lost').hidden = true; store.set('-room', null); if (was) toTitle(); toOnline(m); }, message: onMessage});
 }
 function onMessage(m) {
   if (!NET) return; NET.in = true;
   if (m.t === 'lobby') return lobby(m);
-  if (m.t === 'error') { Sound.no(); return S ? flashHint(m.msg) : banner(m.msg, '', '#ff6a4d'); }
+  if (m.t === 'chat') return hear(m);
+  if (m.t === 'error') { Sound.no(); if (/^Slow down/.test(m.msg)) { say2(m.msg); if (chat.sent && !$('say').value) $('say').value = chat.sent; return; } return S ? flashHint(m.msg) : banner(m.msg, '', '#ff6a4d'); }
   if (m.t === 'status') { if (S && m.turn === (queue.at(-1)?.state ?? S).turn) { setInfo(m); if (mode === 'plan' && m.ready[0]) { mode = 'sent'; setSel(-1); } if (['hq', 'plan', 'sent', 'watch'].includes(mode) && !dragging()) render(); } return; }
   if (m.t === 'turn') { queue.push(m); setInfo(m); if (mode === 'play') $('c-skip')?.click(); else nextTurn(); return; }
   if (m.t === 'state') {
@@ -208,6 +209,30 @@ function lobby(m) {
   seg('lo-ai', Array.from({length: 7 - n}, (_, i) => [i, i]).filter(([i]) => n + i > 1), 'ai'); seg('lo-diff', Object.entries(DIFF).map(([k, d]) => [k, d.name, d.text]), 'diff'); seg('lo-goal', [[45, '45%'], [60, '60%'], [100, 'Everything']], 'goal'); seg('lo-timer', [[60, '1 min'], [120, '2 min'], [300, '5 min'], [0, 'None']], 'timer'); seg('lo-fog', [[false, 'Off'], [true, 'On']], 'fog');
   $('btn-launch').hidden = !m.host; $('btn-launch').textContent = n < 2 ? 'Start against AI' : `Start with ${n} players`;
 }
+// ---------- chat
+const chat = {open: false, unread: 0, list: [], you: 0, muted: new Set(), sent: '', toast: 0};
+const say2 = m => { $('say').placeholder = m; setTimeout(() => $('say').placeholder = 'Message everyone', 3000); };
+function resetChat() { Object.assign(chat, {open: false, unread: 0, list: [], sent: ''}); chat.muted.clear(); $('say').value = ''; $('toast').hidden = true; drawChat(); }
+function openChat(v, focus = true) { if (v && !NET) return; chat.open = v; if (v) { chat.unread = 0; $('toast').hidden = true; } drawChat(); if (v && focus) $('say').focus({preventScroll: true}); else if (!v) document.activeElement?.blur?.(); }
+function hear(m) {
+  chat.you = m.you; const last = chat.list.at(-1)?.n ?? 0, fresh = m.list.filter(x => x.n > last); chat.list = (m.all ? m.list : [...chat.list, ...fresh]).slice(-60);
+  const news = m.all ? [] : fresh.filter(x => x.id !== chat.you && !chat.muted.has(x.id)), x = news.at(-1); if (fresh.some(q => q.id === chat.you)) chat.sent = '';
+  if (x) { Sound.message(); if (!chat.open) { chat.unread += news.length; const t = $('toast'); t.style.setProperty('--c', FACTIONS[x.f].color); t.innerHTML = '<span><b></b> </span>'; t.querySelector('b').textContent = x.name; t.firstChild.append(x.text); t.hidden = false; clearTimeout(chat.toast); chat.toast = setTimeout(() => t.hidden = true, 6000); } }
+  drawChat();
+}
+function drawChat() {
+  $('chat').hidden = !chat.open; document.body.classList.toggle('chatting', chat.open); $('t-chat').hidden = !NET; for (const b of document.querySelectorAll('.chat-btn')) { const n = b.querySelector('b'); n.hidden = !chat.unread; n.textContent = Math.min(99, chat.unread); if (b.id === 't-chat') b.setAttribute('aria-label', chat.unread ? `Chat, ${chat.unread} unread` : 'Chat'); }
+  if (!chat.open) return; const log = $('log'), end = log.scrollHeight - log.scrollTop - log.clientHeight < 40 || !log.children.length || log.dataset.was !== '1', done = new Set(); log.innerHTML = '';
+  for (const x of chat.list) {
+    const mine = x.id === chat.you, off = chat.muted.has(x.id); if (off && done.has(x.id)) continue; done.add(x.id); const p = document.createElement('p'), by = document.createElement(mine ? 'span' : 'button'); by.className = 'by'; by.style.setProperty('--c', FACTIONS[x.f].color); by.textContent = mine ? 'You' : x.name;
+    if (!mine) { by.type = 'button'; by.title = off ? `Unmute ${x.name}` : `Mute ${x.name}`; by.setAttribute('aria-label', by.title); by.onclick = () => { off ? chat.muted.delete(x.id) : chat.muted.add(x.id); drawChat(); }; } if (off) p.className = 'none'; p.append(by, off ? 'is muted. Click the name to unmute.' : x.text); log.append(p);
+  }
+  if (!chat.list.length) { const p = document.createElement('p'); p.className = 'none'; p.textContent = 'No messages yet. Everyone in the room can read what you send. Click a name to mute that player.'; log.append(p); }
+  log.dataset.was = '1'; if (end) log.scrollTop = log.scrollHeight;
+}
+for (const id of ['t-chat', 'lo-chat']) $(id).onclick = () => { Sound.click(); openChat(!chat.open); }; $('toast').onclick = () => openChat(true); $('chat-x').onclick = () => openChat(false);
+$('f-chat').onsubmit = e => { e.preventDefault(); const t = $('say').value.trim(); if (!t) return; if (!Net.send({t: 'chat', text: t})) return $('lost').hidden = false; chat.sent = t; $('say').value = ''; $('say').focus(); };
+$('say').onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') openChat(false); };
 $('btn-online').onclick = () => { Sound.click(); toOnline(); if (!nick.value) nick.focus(); }; $('online-back').onclick = () => { Sound.click(); const inRoom = NET; toTitle(); if (inRoom) toOnline(); }; $('btn-launch').onclick = () => Net.send({t: 'start'});
 $('f-join').onsubmit = e => { e.preventDefault(); connect(codeIn.value); }; $('f-create').onsubmit = async e => { e.preventDefault(); if (!nick.value.trim()) { nick.focus(); return say('Enter a name so your friends know who you are.'); } $('btn-create').disabled = true; say(''); try { connect(await Net.create()); } catch { say('Could not reach the server. Try again in a moment.'); } $('btn-create').disabled = false; };
 $('btn-copy').onclick = async () => { const link = location.origin + location.pathname + '#join-' + NET.code; try { await navigator.clipboard.writeText(link); $('btn-copy').textContent = 'Copied'; } catch { $('btn-copy').textContent = link; } setTimeout(() => $('btn-copy').textContent = 'Copy invite link', 2500); };
@@ -220,7 +245,7 @@ cv.addEventListener('pointermove', e => { if (!S) return; if (pts.has(e.pointerI
 const up = e => { const d = drag, had = pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; if (e.type === 'pointerup' && had && d && !d.moved && e.button === 0) click(V.pick(e.clientX, e.clientY), e); drag = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('pointerleave', () => V.view.hover = -1);
 cv.addEventListener('contextmenu', e => { e.preventDefault(); if (mode === 'plan') { const t = V.pick(e.clientX, e.clientY); if (t >= 0 && ord.deploy[t]) deploy(t, -1); else { op = null; setSel(-1); render(); } } });
 cv.addEventListener('wheel', e => { e.preventDefault(); if (S) V.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * .0032), e.clientX, e.clientY); }, {passive: false});
-addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('modal').hidden) return closeModal(); if (mode === 'plan') { if (op || sel >= 0) { op = null; setSel(-1); render(); } else settings(); } else if (mode === 'setup') toTitle(); return; } if (!S || !$('modal').hidden || e.target.matches('input') || e.ctrlKey && e.key !== 'z') return; const c = V.cam, s = c.td * .1, k = e.key.toLowerCase(); if (k === 'arrowleft' || k === 'a') c.tx -= s; else if (k === 'arrowright' || k === 'd') c.tx += s; else if (k === 'arrowup' || k === 'w') c.tz -= s; else if (k === 'arrowdown' || k === 's') c.tz += s; else if (k === 'z') undo(); else if (k === ' ' && !e.target.matches('button')) { e.preventDefault(); (mode === 'play' ? $('c-skip') : $('c-go'))?.click(); } });
+addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('modal').hidden) return closeModal(); if (mode === 'plan') { if (op || sel >= 0) { op = null; setSel(-1); render(); } else settings(); } else if (mode === 'setup') toTitle(); return; } if (!S || !$('modal').hidden || e.target.matches('input') || e.ctrlKey && e.key !== 'z') return; const c = V.cam, s = c.td * .1, k = e.key.toLowerCase(); if (k === 'arrowleft' || k === 'a') c.tx -= s; else if (k === 'arrowright' || k === 'd') c.tx += s; else if (k === 'arrowup' || k === 'w') c.tz -= s; else if (k === 'arrowdown' || k === 's') c.tz += s; else if (k === 'z') undo(); else if (k === 'enter' && NET && !e.target.matches('button')) { e.preventDefault(); openChat(true); } else if (k === ' ' && !e.target.matches('button')) { e.preventDefault(); (mode === 'play' ? $('c-skip') : $('c-go'))?.click(); } });
 
 title.classList.remove('loading'); toTitle();
 const invited = () => location.hash.match(/^#join-([A-Za-z0-9]{5})$/)?.[1];

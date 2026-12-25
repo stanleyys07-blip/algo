@@ -37,4 +37,9 @@ assert.equal(leaks, 0);
 { // everyone leaves: the match pauses, then resumes with a fresh clock
   const w = table(5), a = w.join(0).id, b = w.join(1).id; w.say(a, {t: 'start'}); w.say(a, {t: 'hq', at: 3}); w.say(b, {t: 'hq', at: 50}); w.drop(a); w.drop(b); const T = w.room.d.S.turn; w.pass(500e3); w.pass(500e3); assert.equal(w.room.d.S.turn, T); w.join(0); assert.equal(w.last(a, 'state').left, 120e3);
   w.pass(GRACE); w.say(a, {t: 'ready', turn: T, ord: {}}); assert.equal(w.room.d.S.turn, T + 1, 'does not wait for the absent player'); w.say(a, {t: 'leave'}); assert.equal(w.room.here(w.room.person(a)), false); }
+{ // chat: delivery, cleaning, rate limit, history, survives a restart and a new match
+  const w = table(6), a = w.join(0).id, b = w.join(1).id, got = id => (w.box[id] || []).filter(m => m.t === 'chat').flatMap(m => m.all ? [] : m.list); w.say(a, {t: 'chat', text: '  hi\n<b>there</b>\u0000 '}); assert.deepEqual([got(b)[0].text, got(b)[0].name], ['hi <b>there</b>', 'P0']); assert.equal(got(a).length, 1);
+  for (const text of ['', '   ', null, 5, {}, ['x']]) w.say(a, {t: 'chat', text}); assert.equal(got(b).length, 1); w.say(b, {t: 'chat', text: 'é'.repeat(900)}); assert.equal(got(a).at(-1).text.length, 200);
+  for (let i = 0; i < 20; i++) w.say(a, {t: 'chat', text: 'spam ' + i}); assert.equal(got(b).filter(x => x.id === a).length, 5); assert(w.last(a, 'error')); w.now += 8001; w.say(a, {t: 'chat', text: 'later'}); assert.equal(got(b).at(-1).text, 'later');
+  w.say(a, {t: 'start'}); for (let i = 0; i < 80; i++) { w.now += 2000; w.say(b, {t: 'chat', text: 'm' + i}); } w.reload(); w.drop(b); w.join(1); const h = w.last(b, 'chat'); assert(h.all && h.list.length === 60 && h.list.at(-1).text === 'm79'); assert(!JSON.stringify(h).includes('token-')); }
 console.log({matches, turns, leaks});
