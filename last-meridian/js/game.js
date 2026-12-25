@@ -1,0 +1,173 @@
+/* Screens, input and turn flow. */
+(async function () {
+const $ = id => document.getElementById(id), {FACTIONS, OPS, DIFF, MAX_INTEL} = LM, G = LM.create(MAP), KEY = 'last-meridian';
+const icon = n => `<svg aria-hidden="true"><use href="#${n}"/></svg>`, name = t => G.T[t].name;
+const store = {get(k, d) { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } }, set(k, v) { try { v == null ? localStorage.removeItem(KEY + k) : localStorage.setItem(KEY + k, JSON.stringify(v)); } catch {} }};
+let shown = 1, S = null, V, mode = 'title', ord = blank(), sel = -1, dst = -1, op = null, skip = false, busy = false, cfg = {faction: 0, rivals: 4, diff: 'veteran', goal: 60, fog: false, ...store.get('-cfg', {})};
+const prefs = {sound: true, quality: 'auto', ...store.get('-prefs', {})};
+function blank() { return {deploy: {}, moves: [], ops: []}; }
+const F = p => FACTIONS[S.players[p].f], left = () => G.income(S, 0).total - Object.values(ord.deploy).reduce((a, b) => a + b, 0), intelLeft = () => S.players[0].intel - ord.ops.reduce((n, o) => n + G.opCost(S, 0, o.kind), 0);
+const garrison = t => S.army[t] + (ord.deploy[t] || 0) - ord.ops.reduce((n, o) => n + (o.kind === 'airlift' ? (o.from === t ? o.n : 0) : 0), 0), arriving = t => ord.ops.reduce((n, o) => n + (o.kind === 'airlift' && o.to === t ? o.n : 0), 0);
+const free = (t, but) => garrison(t) - 1 - ord.moves.reduce((n, m) => n + (m !== but && m.from === t ? m.n : 0), 0);
+const forecast = m => { let g = S.army[m.to]; const struck = ord.ops.some(o => o.kind === 'strike' && o.to === m.to); if (struck) g -= Math.min(g, Math.max(2, Math.round(g * .4))); for (const k of ord.moves) { if (k === m) break; if (k.to === m.to && S.owner[k.to] !== 0) { const c = G.clash(S, 0, k.from, k.to, k.n, g, false); if (c.win) return {taken: true}; g = c.left; } } return {g, ...G.clash(S, 0, m.from, m.to, m.n, g, false)}; };
+
+const title = $('title'); title.classList.add('loading');
+try { await document.fonts.load('700 16px Saira'); } catch {}
+try { V = await Scene.create($('gl'), $('labels'), G, p => $('load-b').style.width = p * 100 + '%'); }
+catch (e) { console.error(e); $('load-t').textContent = /WebGL/i.test(e.message) ? 'This game needs WebGL. Turn on hardware acceleration in your browser, then reload.' : 'The world map did not load. Check your connection, then reload.'; return; }
+window.LMdebug = {V, G, get S() { return S; }, get ord() { return ord; }};
+V.quality(prefs.quality); Sound.set(prefs.sound);
+addEventListener('pointerdown', () => Sound.start(), {capture: true}); addEventListener('keydown', () => Sound.start(), {capture: true});
+
+// ---------- helpers
+let bannerT; function banner(txt, sub, col, ms = 1500) { const b = $('banner'); b.innerHTML = '<div><span></span><small></small></div>'; b.querySelector('span').textContent = txt; b.querySelector('small').textContent = sub || ''; b.style.setProperty('--b', col || 'var(--bone)'); b.classList.add('on'); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('on'), ms); }
+function show(id) { for (const s of ['title', 'setup', 'hud']) $(s).hidden = s !== id; }
+function segs(host, items, get, set) { let d = host.querySelector('div'); if (!d) { d = document.createElement('div'); d.setAttribute('role', 'radiogroup'); d.setAttribute('aria-label', host.querySelector('span').textContent); host.append(d); } d.innerHTML = items.map(([v, l, t]) => `<button class="seg" role="radio" aria-checked="${get() === v}" title="${t || ''}">${l}</button>`).join(''); [...d.children].forEach((b, i) => b.onclick = () => { Sound.click(); set(items[i][0]); segs(host, items, get, set); d.children[i].focus(); }); }
+function modal(html) { $('sheet').innerHTML = html; $('modal').hidden = false; $('sheet').querySelector('button')?.focus({preventScroll: true}); $('sheet').querySelectorAll('[data-x]').forEach(b => b.onclick = closeModal); }
+function closeModal() { if (S && S.winner != null && mode === 'over') return; $('modal').hidden = true; }
+$('modal').onclick = e => { if (e.target === $('modal')) closeModal(); };
+function paint(f) { document.documentElement.style.setProperty('--fac', FACTIONS[f].color); }
+function push(owner = S.owner, army = S.army) { const w = V.view; w.owner = owner.slice(); w.army = army.slice(); w.color = S.players.map((_, p) => F(p).color); w.hq = S.players.map(q => q.hq); w.vis = S.players[0].hq < 0 ? Array(G.N).fill(true) : G.visible({...S, owner}, 0); w.zones = G.zones.map(z => { const o = owner[z.t[0]]; return o >= 0 && z.t.every(i => owner[i] === o) ? o : -1; }); w.show = true; V.sync(); }
+const save = () => store.set('-save', S && S.players[0].hq >= 0 && S.winner == null ? {S, ord} : null);
+
+// ---------- title and setup
+let fly;
+function toTitle() {
+  mode = 'title'; S = null; show('title'); $('modal').hidden = true; const w = V.view; w.show = false; w.owner = Array(G.N).fill(-1); w.army = Array(G.N).fill(0); w.vis = Array(G.N).fill(true); w.hq = []; w.sel = w.hover = -1; w.targets = new Set(); w.fort = new Set(); V.setOrders([]);
+  // a living front line behind the menu
+  w.color = FACTIONS.map(f => f.color); const seeds = ['turkey', 'indus', 'silk', 'yamal', 'yellow', 'bengal'].map(i => G.hops(G.idx[i])); for (let i = 0; i < G.N; i++) { const d = seeds.map(h => h[i]), m = Math.min(...d); if (m < 3) { w.owner[i] = d.indexOf(m); w.army[i] = 6 + (i * 7) % 22; } } V.sync();
+  V.cinematic({x: 47, y: 8.4, z: 13, lx: 36, ly: .6, lz: -14}); clearInterval(fly); const go = () => mode === 'title' && !document.hidden && V.flyby('#cfd6d4'); setTimeout(go, 900); fly = setInterval(go, 14000);
+  const sv = store.get('-save', null), b = $('btn-continue'); b.hidden = !sv; if (sv) b.textContent = `Continue turn ${sv.S.turn}`;
+}
+function toSetup() {
+  mode = 'setup'; show('setup'); paint(cfg.faction);
+  $('factions').innerHTML = FACTIONS.map((f, i) => `<button class="fac" role="radio" aria-checked="${i === cfg.faction}" style="--c:${f.color}">${icon('e-' + f.id)}<h3>${f.name.replace(' ', '<br>')}</h3><p><b>${f.perk}</b>${f.text}</p></button>`).join('');
+  [...$('factions').children].forEach((b, i) => b.onclick = () => { Sound.deploy(); cfg.faction = i; paint(i); [...$('factions').children].forEach((c, k) => c.setAttribute('aria-checked', k === i)); });
+  segs($('opt-rivals'), [2, 3, 4, 5].map(n => [n, n]), () => cfg.rivals, v => cfg.rivals = v);
+  segs($('opt-diff'), Object.entries(DIFF).map(([k, d]) => [k, d.name, d.text]), () => cfg.diff, v => cfg.diff = v);
+  segs($('opt-goal'), [[45, '45%'], [60, '60%'], [100, 'Everything']], () => cfg.goal, v => cfg.goal = v);
+  segs($('opt-fog'), [[false, 'Off'], [true, 'On', 'You only see territories next to yours.']], () => cfg.fog, v => cfg.fog = v);
+}
+function begin() { store.set('-cfg', cfg); S = G.newGame(cfg); ord = blank(); V.cinematic(null); mode = 'hq'; show('hud'); push(); V.view.vis.fill(true); V.overview(); render(); banner('Place your headquarters', 'Pick any territory on the map', F(0).color, 2200); Sound.turn(); }
+function resume(sv) { S = sv.S; ord = {...blank(), ...sv.ord}; paint(S.players[0].f); V.cinematic(null); show('hud'); startTurn(true); }
+$('btn-new').onclick = () => { Sound.click(); toSetup(); }; $('setup-back').onclick = () => { Sound.click(); toTitle(); }; $('btn-start').onclick = begin; $('btn-continue').onclick = () => { const sv = store.get('-save', null); if (sv) resume(sv); };
+$('btn-how').onclick = how; $('btn-set').onclick = settings;
+function how() { modal(`<h2>How to play</h2><ol>
+<li><b>Deploy.</b> Click your territories to add reinforcements. Owning more land, and every territory in a theatre, earns more each turn.</li>
+<li><b>Give orders.</b> Click one of your territories, then a neighbour. Drag the slider to set how many armies go. The forecast shows the result if nothing changes first.</li>
+<li><b>Execute.</b> Everyone's orders play out at the same time, one at a time per side, so a garrison can change before you arrive.</li>
+<li><b>Use intel.</b> You gain 1 a turn, and 1 more when you capture something. Spend it on airstrikes, fortifications and airlifts.</li></ol>
+<p>Each attacker destroys 0.62 defenders, and each defender destroys 0.66 attackers. Highlands defend 10% better, mountains 25%, headquarters another 20%. A headquarters pays +3 to whoever holds it. One army always stays behind.</p>
+<p class="credit">Drag to pan, scroll or pinch to zoom. Shift-click deploys 5. Space executes, Z undoes, Esc cancels.</p><div class="acts"><button data-x class="go">Got it</button></div>`); }
+function settings() { modal(`<h2>${S ? 'Paused' : 'Settings'}</h2><div class="opt" id="o-s"><span>Sound</span></div><div class="opt" id="o-q"><span>Graphics</span></div><div class="acts"><button data-x class="go">${S ? 'Back to the war' : 'Done'}</button>${S ? '<button id="m-how">How to play</button><button id="m-quit">Save and quit</button>' : ''}</div><p class="credit">Map data: Natural Earth, AWS Terrain Tiles (Mapzen, SRTM, ETOPO1, GMTED2010) and NASA imagery. Territories are drawn for play and take no position on real borders.</p>`);
+  segs($('o-s'), [[true, 'On'], [false, 'Off']], () => prefs.sound, setSound); segs($('o-q'), [['auto', 'Automatic'], ['high', 'High'], ['low', 'Low']], () => prefs.quality, v => { prefs.quality = v; V.quality(v); store.set('-prefs', prefs); }); if (S) { $('m-how').onclick = how; $('m-quit').onclick = () => { if (!busy) save(); skip = true; toTitle(); }; } }
+function setSound(v) { prefs.sound = v; Sound.set(v); store.set('-prefs', prefs); $('t-sound').innerHTML = icon(v ? 'i-sound' : 'i-mute'); }
+setSound(prefs.sound); $('t-sound').onclick = () => setSound(!prefs.sound); $('t-menu').onclick = settings; $('t-globe').onclick = () => { Sound.click(); V.overview(); };
+
+// ---------- turn flow
+function startTurn(quiet) {
+  mode = 'plan'; shown = S.turn; busy = false; skip = false; sel = dst = -1; op = null; V.view.fort = new Set(); push(); refreshOrders(); const mine = S.owner.map((o, i) => o === 0 ? i : -1).filter(i => i >= 0);
+  const hq = S.owner[S.players[0].hq] === 0 ? S.players[0].hq : mine[0]; V.look([hq, ...G.nb[hq]], .9); if (!quiet) save(); render(); banner(`Turn ${S.turn}`, `${G.income(S, 0).total} reinforcements ready`, F(0).color, 1300);
+}
+function refreshOrders() { V.setOrders([...ord.moves.map(m => ({...m, color: S.owner[m.to] === 0 ? '#dfe5df' : F(0).color})), ...ord.ops.filter(o => o.kind === 'airlift').map(o => ({...o, color: '#8fd8ff'}))]); const a = S.army.slice(); for (let i = 0; i < G.N; i++) if (S.owner[i] === 0) a[i] = garrison(i) + arriving(i); V.view.army = a; V.view.fort = new Set(ord.ops.filter(o => o.kind === 'fortify').map(o => o.to)); V.sync(); }
+function setSel(t, d = -1) { sel = t; dst = d; const w = V.view; w.sel = t; w.targets = new Set(op ? opTargets() : t >= 0 && S.owner[t] === 0 && !left() && d < 0 ? G.nb[t].filter(j => S.owner[j] !== 0) : d >= 0 && S.owner[d] !== 0 ? [d] : []); }
+const opTargets = () => op === 'strike' ? S.owner.map((o, i) => o !== 0 && V.view.vis[i] && G.nb[i].some(j => S.owner[j] === 0) ? i : -1).filter(i => i >= 0) : [];
+function deploy(t, n) { n = Math.min(n, left()); if (n < 0) n = -Math.min(-n, ord.deploy[t] || 0, Math.max(0, free(t))); if (!n) return Sound.no(); ord.deploy[t] = (ord.deploy[t] || 0) + n; if (!ord.deploy[t]) delete ord.deploy[t]; if (n > 0) hist.push({k: 'deploy', t, n}); Sound.deploy(); V.pop(t); V.floatText(t, '+' + (ord.deploy[t] || 0), '#f0ece0'); setSel(t); changed(); }
+let hist = [];
+function changed() { refreshOrders(); save(); render(); }
+function undo() { const h = hist.pop(); if (!h || busy) return Sound.no(); if (h.k === 'deploy') { const n = Math.min(h.n, ord.deploy[h.t] || 0); ord.deploy[h.t] -= n; if (!ord.deploy[h.t]) delete ord.deploy[h.t]; trim(); } else if (h.k === 'move') ord.moves = ord.moves.filter(m => m !== h.m); else ord.ops = ord.ops.filter(o => o !== h.o); Sound.click(); setSel(-1); changed(); }
+function trim() { for (const o of ord.ops) if (o.kind === 'airlift') o.n = Math.min(o.n, S.army[o.from] + (ord.deploy[o.from] || 0) - 1); ord.ops = ord.ops.filter(o => o.kind !== 'airlift' || o.n > 0); for (const m of ord.moves) m.n = Math.min(m.n, free(m.from, m)); ord.moves = ord.moves.filter(m => m.n > 0); }
+function click(t, ev) {
+  if (mode === 'hq') { if (t < 0) return; S.players[0].hq = -1; G.placeHQs(S, t); push(); V.ring(V.anchor[t], 7, F(0).color); Sound.boom(.6); hist = []; ord = blank(); mode = 'wait'; render(); setTimeout(() => mode === 'wait' && startTurn(), 900); return; }
+  if (mode !== 'plan') return; const mine = t >= 0 && S.owner[t] === 0;
+  if (op) { useOp(t); return; }
+  if (t < 0) { setSel(-1); render(); return; }
+  if (left() > 0) { if (mine) return deploy(t, ev.shiftKey ? 5 : 1); setSel(t); Sound.click(); return render(); }
+  if (sel >= 0 && t !== sel && S.owner[sel] === 0 && G.nb[sel].includes(t) && (dst < 0 || !mine)) { let m = ord.moves.find(m => m.from === sel && m.to === t); if (!m) { const n = free(sel); if (n < 1) { Sound.no(); if (mine) { setSel(t); render(); } else flashHint(`${name(sel)} has no armies left to send. One must stay behind.`); return; } m = {from: sel, to: t, n}; ord.moves.push(m); hist.push({k: 'move', m}); } Sound.order(); setSel(sel, t); return changed(); }
+  Sound.click(); setSel(t); render();
+}
+function useOp(t) {
+  const say = m => { Sound.no(); flashHint(m); }; if (t < 0) { op = null; setSel(-1); return render(); } const mine = S.owner[t] === 0; let o;
+  if (op === 'strike') { if (!opTargets().includes(t)) return say('Airstrikes reach enemy territories next to yours.'); if (ord.ops.some(o => o.kind === 'strike' && o.to === t)) return say('That target is already marked.'); o = {kind: 'strike', to: t}; }
+  else if (!mine) return say('Pick one of your own territories.');
+  else if (op === 'fortify') { if (ord.ops.some(o => o.kind === 'fortify' && o.to === t)) return say('Already fortified this turn.'); o = {kind: 'fortify', to: t}; }
+  else { if (sel < 0 || S.owner[sel] !== 0) { if (free(t) < 1) return say('No armies there to fly out.'); setSel(t); Sound.click(); return render(); } if (sel === t) { setSel(-1); return render(); } o = {kind: 'airlift', from: sel, to: t, n: free(sel)}; }
+  ord.ops.push(o); hist.push({k: 'op', o}); op = null; Sound.order(); setSel(o.kind === 'airlift' ? o.from : t, o.kind === 'airlift' ? t : -1); changed();
+}
+let hintT; function flashHint(m) { $('hint').textContent = m; clearTimeout(hintT); hintT = setTimeout(render, 2200); }
+
+async function execute() {
+  if (mode !== 'plan' || busy) return; busy = true; mode = 'play'; skip = false; op = null; setSel(-1); V.setOrders([]); V.view.fort = new Set(); render(); Sound.turn(); const game = S;
+  if (left() > 0) { const own = S.owner.map((o, i) => o === 0 ? i : -1).filter(i => i >= 0), t = own.map(i => [G.nb[i].filter(j => S.owner[j] > 0).reduce((n, j) => n + S.army[j], 0), i]).sort((a, b) => b[0] - a[0])[0][1]; ord.deploy[t] = (ord.deploy[t] || 0) + left(); }
+  const o0 = S.owner.slice(), a0 = S.army.slice(), all = S.players.map((q, p) => p === 0 ? ord : q.alive ? G.think(S, p) : null), ev = G.resolve(S, all), o = o0, a = a0, w = V.view, flights = [];
+  const seen = e => (e.after || []).some(([t]) => w.vis[t]) || e.p === 0 || e.d === 0, apply = e => { for (const [t, x, y] of e.after || []) { if (o[t] !== x) { V.ring(V.anchor[t], 5, x < 0 ? '#ffffff' : F(x).color, 1.1); V.pop(t); } o[t] = x; a[t] = y; } push(o, a); };
+  ord = blank(); hist = []; save(); push(o, a); w.army = a.slice();
+  for (const e of ev.filter(e => e.type === 'deploy')) { apply(e); if (w.vis[e.t]) { V.pop(e.t); if (!skip) V.floatText(e.t, '+' + e.n, '#f0ece0'); } } if (!skip) { V.overview(); Sound.deploy(); await V.wait(.9); }
+  for (const e of ev) {
+    if (S !== game || mode !== 'play') return; if (e.type === 'deploy') continue; if (skip || !seen(e)) { apply(e); if (!['zone', 'out'].includes(e.type)) continue; } const c = e.p >= 0 ? F(e.p).color : '#fff', mine = e.p === 0 || e.d === 0 || e.victim === 0;
+    if (e.type === 'fortify') { w.fort.add(e.t); V.sync(); V.ring(V.anchor[e.t], 3.5, c); }
+    else if (e.type === 'airlift') { if (e.p === 0) V.look([e.from, e.to]); Sound.engine(); await V.airlift(e.from, e.to, e.n, c); apply(e); }
+    else if (e.type === 'strike') { if (mine) { V.look([e.t, ...G.nb[e.t].slice(0, 2)], .8); await V.wait(.45); } const src = G.nb[e.t].find(j => o[j] === e.p); Sound.jet(); setTimeout(() => skip || Sound.boom(1), 800); await V.strike(src, e.t, c); V.floatText(e.t, '−' + e.n, '#ff8a66', true); apply(e); await V.wait(mine ? .5 : .15); }
+    else if (e.type === 'move') { const run = V.march(e.from, e.to, e.n, c, .6); a[e.from] = e.after[0][2]; push(o, a); if (e.p === 0) { Sound.engine(); await V.wait(.22); } run.then(() => { }); flights.push(run); apply(e); }
+    else if (e.type === 'battle') {
+      const go = async () => { const g = [...a]; g[e.from] -= e.n; if (mine) { w.army = g; } const m = V.march(e.from, e.to, e.n, c, mine ? .62 : .5); if (mine) Sound.engine(); await V.wait(mine ? .4 : .3); if (mine) Sound.guns(); const b = V.battle(e.from, e.to, mine ? 1 : .6); await Promise.all([m, b]); if (skip && S !== game) return; Sound.boom(mine ? .7 : .22); if (mine) V.floatText(e.to, e.win ? 'Captured' : `Held, −${e.kill}`, e.win ? c : '#f0ece0', true); };
+      if (mine) { V.look([e.from, e.to]); await V.wait(.28); await go(); apply(e); await V.wait(e.win ? .32 : .5); if (e.hqFell >= 0) { banner('Headquarters captured', `${F(e.p).name} took ${name(e.to)} from ${F(e.hqFell).name}`, c); await V.wait(1.4); } } else { V.dist() < 90 && !flights.length && V.overview(); const r = go(); await V.wait(.34); apply(e); flights.push(r); }
+    }
+    else if (e.type === 'zone' && (e.p === 0 || !skip)) { if (e.p === 0) { V.look(G.zones[e.z].t, .85); } Sound.zone(); banner(G.zones[e.z].name, `${F(e.p).name} holds the theatre: +${G.zones[e.z].bonus} every turn`, c, 1500); await V.wait(e.p === 0 ? 1.5 : 1.1); }
+    else if (e.type === 'out') { banner(`${F(e.p).name} eliminated`, `Finished by ${F(e.by).name}`, F(e.by).color, 1700); Sound.boom(1); await V.wait(1.5); }
+  }
+  if (S !== game || mode !== 'play') return; await V.wait(skip ? .1 : .5); if (S !== game || mode !== 'play') return; if (S.winner != null) return finish(); startTurn();
+}
+function finish() {
+  mode = 'over'; busy = false; push(); store.set('-save', null); V.overview(); render(); const win = S.winner === 0, f = F(S.winner), h = S.history, c = G.counts(S); win ? Sound.win() : Sound.lose();
+  if (win) for (let i = 0; i < 9; i++) setTimeout(() => V.ring(V.anchor[S.players[0].hq], 8 + i * 5, f.color, 1.6), i * 260);
+  const X = i => i / Math.max(1, h.length - 1) * 640, Y = v => 180 - v / Math.max(...h.flat(), 1) * 170;
+  setTimeout(() => modal(`<h2 style="color:${f.color}">${win ? 'The world is yours' : `${f.name} wins`}</h2><p>${win ? `You hold ${c[0]} of ${G.N} territories after ${S.turn - 1} ${S.turn === 2 ? 'turn' : 'turns'}.` : c[0] ? `They hold ${c[S.winner]} territories to your ${c[0]}.` : 'Your last territory has fallen.'}</p>
+<div class="nums">${[['taken', 'territories captured'], ['killed', 'armies destroyed'], ['lost', 'armies lost']].map(([k, l]) => `<div><b>${S.stats[k]}</b><span>${l}</span></div>`).join('')}<div><b>${S.turn - 1}</b><span>${S.turn === 2 ? 'turn' : 'turns'}</span></div></div>
+<svg id="chart" viewBox="0 0 640 184" preserveAspectRatio="none" role="img" aria-label="Territories held by each faction over time">${S.players.map((_, p) => `<polyline fill="none" stroke="${F(p).color}" stroke-width="${p ? 2.5 : 5}" vector-effect="non-scaling-stroke" points="${h.map((r, i) => X(i).toFixed(1) + ',' + Y(r[p]).toFixed(1)).join(' ')}"/>`).join('')}</svg><p class="credit">Territories held, turn by turn. Your line is the thick one.</p>
+<div class="acts"><button class="go" id="f-new">New campaign</button><button id="f-map">Look at the map</button><button id="f-title">Main menu</button></div>`) || ($('f-new').onclick = () => { $('modal').hidden = true; toTitle(); toSetup(); }, $('f-map').onclick = () => $('modal').hidden = true, $('f-title').onclick = toTitle), win ? 1900 : 1100);
+}
+
+// ---------- hud
+function render() {
+  if (!S) return; const f = F(0), c = G.counts(S), goal = G.goalCount(S), L = mode === 'plan' ? left() : 0, plan = mode === 'plan';
+  $('me').innerHTML = `${icon('e-' + f.id)}<div><b>${f.name}</b><span>${mode === 'hq' ? 'Choose a headquarters' : `Turn ${shown}, need ${goal} to win`}</span></div>`;
+  $('standings').hidden = mode === 'hq'; $('standings').innerHTML = S.players.map((_, p) => [c[p], p]).sort((a, b) => b[0] - a[0]).map(([n, p]) => `<div class="st ${n ? '' : 'dead'}" style="--c:${F(p).color}" title="${F(p).name}: ${n} territories">${icon('e-' + F(p).id)}${n}<i><b style="width:${Math.min(100, n / goal * 100)}%"></b></i></div>`).join('');
+  renderOrders(plan); renderIntel(plan);
+  $('hint').textContent = mode === 'hq' ? 'Small theatres are easier to finish. Big ones pay more.' : mode === 'over' ? `${F(S.winner).name} won the war.` : !plan ? '' : op === 'strike' ? 'Pick an enemy territory next to yours.' : op === 'fortify' ? 'Pick one of your territories to fortify.' : op === 'airlift' ? (sel >= 0 && S.owner[sel] === 0 ? 'Now pick where they land.' : 'Pick the territory to fly armies from.') : L > 0 ? `Click your territories to deploy ${L} more.` : dst >= 0 ? 'Set how many go, or click another territory.' : sel >= 0 && S.owner[sel] === 0 ? 'Click a neighbour to attack it or move there.' : ord.moves.length ? 'Give more orders, or execute the turn.' : 'Click one of your territories to give it orders.';
+  const cmd = $('cmd'); cmd.hidden = mode === 'hq' || mode === 'wait';
+  if (mode === 'play') { cmd.innerHTML = `<div class="pool"><span>All sides are moving</span></div><button class="go" id="c-skip">Skip ahead</button>`; $('c-skip').onclick = () => { skip = true; V.setSpeed(12); setTimeout(() => V.setSpeed(1), 1500); }; return; }
+  if (mode === 'over') { cmd.innerHTML = `<button class="go" id="c-menu">Main menu</button>`; $('c-menu').onclick = toTitle; return; }
+  if (!plan) return; const I = intelLeft(), inc = G.income(S, 0);
+  cmd.innerHTML = `<div class="pool" title="Base ${inc.base}, land ${inc.land}, theatres ${inc.zones}, headquarters ${inc.hq}${inc.perk ? `, ${f.perk.toLowerCase()} ${inc.perk}` : ''}"><b>${L}</b><span>to<br>deploy</span></div><div class="pool in" title="Intel: ${I} of ${MAX_INTEL}"><b>${I}</b><span>intel</span><div class="meter">${Array.from({length: MAX_INTEL}, (_, i) => `<i class="${i < I ? 'on' : ''}"></i>`).join('')}</div></div>
+${Object.entries(OPS).map(([k, o]) => { const cost = G.opCost(S, 0, k); return `<button class="op ${op === k ? 'on' : ''}" data-op="${k}" title="${o.text} Costs ${cost} intel." aria-label="${o.name}, costs ${cost} intel" ${I < cost && op !== k ? 'disabled' : ''}>${icon('i-' + k)}${o.name}<span class="cost">${'<i></i>'.repeat(cost)}</span></button>`; }).join('')}<button class="go" id="c-go">Execute</button>`;
+  cmd.querySelectorAll('[data-op]').forEach(b => b.onclick = () => { Sound.click(); op = op === b.dataset.op ? null : b.dataset.op; setSel(-1); render(); }); $('c-go').onclick = () => { if (left() > 0 && !render.warned) { render.warned = true; Sound.no(); return flashHint(`${left()} armies are not deployed. Press Execute again to send them to your weakest front.`); } render.warned = false; execute(); };
+}
+function renderOrders(plan) {
+  const host = $('orders'); if (!plan || !(ord.moves.length + ord.ops.length)) { host.innerHTML = ''; return; } const rows = [...ord.ops.map(o => ({o, op: true})), ...ord.moves.map(o => ({o}))];
+  host.innerHTML = `<h3>Orders <span>${rows.length}</span></h3>` + rows.map(({o, op}, i) => { const l = op ? OPS[o.kind].name + (o.kind === 'airlift' ? ` from ${name(o.from)}` : '') : S.owner[o.to] === 0 ? `Move from ${name(o.from)}` : `Attack from ${name(o.from)}`; return `<div class="ord ${!op && o.from === sel && o.to === dst ? 'on' : ''}" data-i="${i}"><div>${name(o.to)}<small>${l}</small></div><b>${o.n || ''}</b><button aria-label="Cancel order" data-x="${i}">${icon('i-x')}</button></div>`; }).join('');
+  host.querySelectorAll('.ord').forEach(el => el.onclick = e => { const {o, op} = rows[el.dataset.i]; if (e.target.closest('[data-x]')) { if (op) { ord.ops = ord.ops.filter(k => k !== o); trim(); } else ord.moves = ord.moves.filter(k => k !== o); hist = hist.filter(h => h.m !== o && h.o !== o); Sound.click(); setSel(-1); return changed(); } setSel(o.from ?? o.to, o.from != null ? o.to : -1); V.look([o.from ?? o.to, o.to]); render(); });
+}
+function renderIntel(plan) {
+  const host = $('intel'), t = dst >= 0 ? dst : sel >= 0 ? sel : -1; if (t < 0 || mode === 'hq' && V.view.hover < 0) { host.innerHTML = ''; return; }
+  const o = S.owner[t], vis = V.view.vis[t], z = G.zones[G.zoneOf[t]], col = o < 0 || !vis ? '#b4bcb6' : F(o).color, m = dst >= 0 && (ord.moves.find(m => m.from === sel && m.to === dst) || ord.ops.find(k => k.kind === 'airlift' && k.from === sel && k.to === dst)), hq = S.players.findIndex(q => q.hq === t); host.style.setProperty('--c', col); let act = '';
+  if (plan && m) { const max = m.kind ? garrison(sel) + m.n - 1 - ord.moves.reduce((n, k) => n + (k.from === sel ? k.n : 0), 0) : free(sel, m); act = `<div id="fc"></div><label><span class="row"><span>From ${name(sel)}</span><b id="amt"></b></span><input type="range" id="rng" min="1" max="${Math.max(1, max)}" value="${m.n}" aria-label="Armies to send"></label>`; }
+  else if (plan && o === 0 && (L0() > 0 || ord.deploy[t])) act = `<div class="stepper"><button data-n="-1" aria-label="Remove one">−1</button><button data-n="1">+1</button><button data-n="5">+5</button><button data-n="999">All</button></div>`;
+  host.innerHTML = `<header><h3>${name(t)}</h3><p>${!vis ? 'Unknown' : o < 0 ? 'Neutral' : F(o).name}${hq >= 0 && vis ? ', headquarters' : ''}</p></header><div class="body">${act}${m && o !== 0 ? '' : `<div class="row"><span>Garrison</span><b>${!vis ? 'Unknown' : o === 0 ? garrison(t) + arriving(t) : S.army[t]}</b></div>`}<div class="row wide"><span>${G.terrain[t].name}</span><b>${G.defence(S, t) > 1 ? `Defends ${Math.round(G.defence(S, t) * 100 - 100)}% better` : 'No defence bonus'}</b></div><div class="wide"><div class="row"><span>${z.name}</span><b>+${z.bonus} a turn</b></div><div class="pips">${z.t.map(i => S.owner[i]).map((p, i) => V.view.vis[z.t[i]] ? p : -1).sort((a, b) => (a < 0) - (b < 0) || a - b).map(p => `<i style="${p < 0 ? '' : `background:${F(p).color}`}"></i>`).join('')}</div></div></div>`;
+  host.querySelectorAll('[data-n]').forEach(b => b.onclick = () => deploy(t, +b.dataset.n));
+  const r = $('rng'); if (r) { const draw = () => { $('amt').textContent = `${m.n} of ${r.max}`; r.style.setProperty('--v', (r.max > 1 ? (m.n - 1) / (r.max - 1) * 100 : 100) + '%'); const x = $('fc'); if (o === 0 || m.kind) { x.innerHTML = `<p class="fc"><strong>${m.n} on the way</strong>${m.kind ? 'By air, before any attack lands.' : 'They arrive when orders execute.'}</p>`; return; } if (!vis) { x.innerHTML = '<p class="fc no"><strong>No forecast</strong>You can\'t see this garrison.</p>'; return; } const k = forecast(m); if (k.taken) { x.innerHTML = '<p class="fc"><strong>Moves in behind</strong>An earlier order should already have taken it.</p>'; return; } const need = G.needed(S, 0, m.from, m.to, k.g); x.innerHTML = `<div class="duel"><span>${m.n}</span><i><b style="width:${m.n / (m.n + k.g) * 100}%;background:${F(0).color}"></b><b style="flex:1;background:${col}"></b></i><span>${k.g}</span></div><p class="fc ${k.win ? '' : 'no'}" style="margin-top:10px"><strong>${k.win ? 'Captured' : 'Attack fails'}</strong>${k.win ? `${k.left} ${k.left === 1 ? 'army survives' : 'armies survive'}.` : `Needs ${need}. You would lose ${k.loss} and destroy ${k.kill}.`}</p>`; }; r.oninput = () => { m.n = +r.value; draw(); refreshOrders(); }; r.onchange = () => { trim(); save(); renderOrders(true); }; draw(); }
+}
+const L0 = () => left();
+
+// ---------- input
+const cv = $('gl'), pts = new Map(); let drag = null, pinch = 0;
+cv.addEventListener('pointerdown', e => { if (!S) return; cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); drag = pts.size === 1 ? {x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false} : null; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+cv.addEventListener('pointermove', e => { if (!S) return; if (pts.has(e.pointerId)) pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) V.zoom(pinch / d, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); pinch = d; return; } if (drag && pts.size === 1) { if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) drag.moved = true; if (drag.moved) V.pan(drag.lx, drag.ly, e.clientX, e.clientY); drag.lx = e.clientX; drag.ly = e.clientY; if (drag.moved) { cv.style.cursor = 'grabbing'; return; } } if (e.pointerType === 'mouse') { const t = V.pick(e.clientX, e.clientY); if (t !== V.view.hover) { V.view.hover = t; if (mode === 'hq') { sel = t; renderIntel(false); sel = -1; } } cv.style.cursor = t >= 0 ? 'pointer' : 'grab'; } });
+const up = e => { const d = drag, had = pts.delete(e.pointerId); if (pts.size < 2) pinch = 0; if (e.type === 'pointerup' && had && d && !d.moved && e.button === 0) click(V.pick(e.clientX, e.clientY), e); drag = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('pointerleave', () => V.view.hover = -1);
+cv.addEventListener('contextmenu', e => { e.preventDefault(); if (mode === 'plan') { const t = V.pick(e.clientX, e.clientY); if (t >= 0 && ord.deploy[t]) deploy(t, -1); else { op = null; setSel(-1); render(); } } });
+cv.addEventListener('wheel', e => { e.preventDefault(); if (S) V.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * .0032), e.clientX, e.clientY); }, {passive: false});
+addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('modal').hidden) return closeModal(); if (mode === 'plan') { if (op || sel >= 0) { op = null; setSel(-1); render(); } else settings(); } else if (mode === 'setup') toTitle(); return; } if (!S || !$('modal').hidden || e.target.matches('input') || e.ctrlKey && e.key !== 'z') return; const c = V.cam, s = c.td * .1, k = e.key.toLowerCase(); if (k === 'arrowleft' || k === 'a') c.tx -= s; else if (k === 'arrowright' || k === 'd') c.tx += s; else if (k === 'arrowup' || k === 'w') c.tz -= s; else if (k === 'arrowdown' || k === 's') c.tz += s; else if (k === 'z') undo(); else if (k === ' ' && !e.target.matches('button')) { e.preventDefault(); (mode === 'play' ? $('c-skip') : $('c-go'))?.click(); } });
+
+title.classList.remove('loading'); toTitle();
+const hot = window.claude?.hot; hot?.snapshot?.(() => S && mode === 'plan' ? {S, ord} : {}); hot?.ready?.(d => { if (d?.S) resume(d); });
+})();

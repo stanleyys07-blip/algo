@@ -1,0 +1,1210 @@
+{
+"zones": [
+{
+"id": "arctic",
+"name": "Arctic Command",
+"bonus": 5
+},
+{
+"id": "usa",
+"name": "American Heartland",
+"bonus": 5
+},
+{
+"id": "carib",
+"name": "Caribbean Basin",
+"bonus": 3
+},
+{
+"id": "south",
+"name": "Southern Cone & Amazon",
+"bonus": 6
+},
+{
+"id": "west",
+"name": "Western Europe",
+"bonus": 6
+},
+{
+"id": "east",
+"name": "Eastern Europe",
+"bonus": 6
+},
+{
+"id": "rus",
+"name": "Siberian Front",
+"bonus": 6
+},
+{
+"id": "mid",
+"name": "Middle East",
+"bonus": 5
+},
+{
+"id": "north",
+"name": "North Africa",
+"bonus": 3
+},
+{
+"id": "waf",
+"name": "West Africa",
+"bonus": 4
+},
+{
+"id": "saf",
+"name": "Southern Africa",
+"bonus": 6
+},
+{
+"id": "steppe",
+"name": "Central & South Asia",
+"bonus": 5
+},
+{
+"id": "asia",
+"name": "East Asia",
+"bonus": 7
+},
+{
+"id": "sea",
+"name": "Southeast Asia",
+"bonus": 4
+},
+{
+"id": "oce",
+"name": "Oceania",
+"bonus": 3
+}
+],
+"territories": [
+{
+"id": "alaska",
+"name": "Alaska",
+"zone": "arctic",
+"of": [
+"USA/Alaska"
+]
+},
+{
+"id": "northwest",
+"name": "Northwest Passage",
+"zone": "arctic",
+"of": [
+"CAN/Yukon",
+"CAN/Northwest Territories",
+"CAN/Nunavut"
+]
+},
+{
+"id": "prairie",
+"name": "Western Canada",
+"zone": "arctic",
+"of": [
+"CAN/British Columbia",
+"CAN/Alberta",
+"CAN/Saskatchewan",
+"CAN/Manitoba"
+]
+},
+{
+"id": "ontario",
+"name": "Ontario",
+"zone": "arctic",
+"of": [
+"CAN/Ontario"
+]
+},
+{
+"id": "quebec",
+"name": "Quebec",
+"zone": "arctic",
+"of": [
+"CAN/*"
+]
+},
+{
+"id": "greenland",
+"name": "Greenland",
+"zone": "arctic",
+"of": [
+"GRL"
+]
+},
+{
+"id": "pacific",
+"name": "Pacific Coast",
+"zone": "usa",
+"of": [
+"USA/California",
+"USA/Oregon",
+"USA/Washington",
+"USA/Nevada",
+"USA/Hawaii"
+]
+},
+{
+"id": "rockies",
+"name": "Rocky Mountains",
+"zone": "usa",
+"of": [
+"USA/Idaho",
+"USA/Montana",
+"USA/Wyoming",
+"USA/Utah",
+"USA/Colorado",
+"USA/Arizona",
+"USA/New Mexico"
+]
+},
+{
+"id": "midwest",
+"name": "Great Plains",
+"zone": "usa",
+"of": [
+"USA/North Dakota",
+"USA/South Dakota",
+"USA/Nebraska",
+"USA/Kansas",
+"USA/Minnesota",
+"USA/Iowa",
+"USA/Missouri",
+"USA/Wisconsin",
+"USA/Illinois",
+"USA/Indiana",
+"USA/Michigan",
+"USA/Ohio"
+]
+},
+{
+"id": "gulf",
+"name": "Gulf States",
+"zone": "usa",
+"of": [
+"USA/Texas",
+"USA/Oklahoma",
+"USA/Arkansas",
+"USA/Louisiana",
+"USA/Mississippi",
+"USA/Alabama",
+"USA/Tennessee"
+]
+},
+{
+"id": "atlantic",
+"name": "Atlantic Seaboard",
+"zone": "usa",
+"of": [
+"USA/*"
+]
+},
+{
+"id": "mexico",
+"name": "Mexico",
+"zone": "carib",
+"of": [
+"MEX"
+]
+},
+{
+"id": "isthmus",
+"name": "Central America",
+"zone": "carib",
+"of": [
+"GTM",
+"BLZ",
+"HND",
+"SLV",
+"NIC",
+"CRI",
+"PAN"
+]
+},
+{
+"id": "antilles",
+"name": "Antilles",
+"zone": "carib",
+"of": [
+"CUB",
+"HTI",
+"DOM",
+"JAM",
+"PRI",
+"BHS"
+]
+},
+{
+"id": "colombia",
+"name": "Colombia",
+"zone": "south",
+"of": [
+"COL",
+"ECU"
+]
+},
+{
+"id": "guiana",
+"name": "Venezuela",
+"zone": "south",
+"of": [
+"VEN",
+"GUY",
+"SUR",
+"GUF",
+"TTO"
+]
+},
+{
+"id": "andes",
+"name": "Peru & Bolivia",
+"zone": "south",
+"of": [
+"PER",
+"BOL"
+]
+},
+{
+"id": "amazon",
+"name": "Amazonia",
+"zone": "south",
+"of": [
+"BRA/Acre",
+"BRA/Rondônia",
+"BRA/Roraima",
+"BRA/Amazonas",
+"BRA/Pará",
+"BRA/Amapá",
+"BRA/Mato Grosso"
+]
+},
+{
+"id": "brazil",
+"name": "Eastern Brazil",
+"zone": "south",
+"of": [
+"BRA/*"
+]
+},
+{
+"id": "chile",
+"name": "Chile",
+"zone": "south",
+"of": [
+"CHL"
+]
+},
+{
+"id": "plata",
+"name": "Argentina",
+"zone": "south",
+"of": [
+"ARG",
+"URY",
+"PRY",
+"FLK"
+]
+},
+{
+"id": "iceland",
+"name": "Iceland",
+"zone": "west",
+"of": [
+"ISL"
+]
+},
+{
+"id": "isles",
+"name": "British Isles",
+"zone": "west",
+"of": [
+"GBR",
+"IRL",
+"IMN"
+]
+},
+{
+"id": "iberia",
+"name": "Iberia",
+"zone": "west",
+"of": [
+"ESP",
+"PRT"
+]
+},
+{
+"id": "france",
+"name": "France",
+"zone": "west",
+"of": [
+"FRA"
+]
+},
+{
+"id": "germany",
+"name": "Central Europe",
+"zone": "west",
+"of": [
+"DEU",
+"NLD",
+"BEL",
+"LUX",
+"CHE",
+"AUT",
+"LIE"
+]
+},
+{
+"id": "italy",
+"name": "Italy",
+"zone": "west",
+"of": [
+"ITA",
+"SMR",
+"VAT",
+"MLT"
+]
+},
+{
+"id": "scandi",
+"name": "Scandinavia",
+"zone": "east",
+"of": [
+"NOR",
+"SWE",
+"DNK"
+]
+},
+{
+"id": "baltic",
+"name": "Finland & Baltics",
+"zone": "east",
+"of": [
+"FIN",
+"EST",
+"LVA",
+"LTU",
+"ALD"
+]
+},
+{
+"id": "poland",
+"name": "Poland & Carpathia",
+"zone": "east",
+"of": [
+"POL",
+"CZE",
+"SVK",
+"HUN"
+]
+},
+{
+"id": "balkans",
+"name": "Balkans",
+"zone": "east",
+"of": [
+"ROU",
+"BGR",
+"GRC",
+"ALB",
+"MKD",
+"KOS",
+"SRB",
+"MNE",
+"BIH",
+"HRV",
+"SVN"
+]
+},
+{
+"id": "ukraine",
+"name": "Ukraine",
+"zone": "east",
+"of": [
+"UKR",
+"BLR",
+"MDA",
+"RUS/Crimea",
+"RUS/Sevastopol"
+]
+},
+{
+"id": "yamal",
+"name": "Western Siberia",
+"zone": "rus",
+"of": [
+"RUS/Yamal-Nenets",
+"RUS/Khanty-Mansiy",
+"RUS/Tyumen'",
+"RUS/Omsk",
+"RUS/Tomsk",
+"RUS/Novosibirsk",
+"RUS/Altay",
+"RUS/Gorno-Altay",
+"RUS/Kemerovo"
+]
+},
+{
+"id": "yenisei",
+"name": "Yenisei",
+"zone": "rus",
+"of": [
+"RUS/Krasnoyarsk",
+"RUS/Khakass",
+"RUS/Tuva"
+]
+},
+{
+"id": "baikal",
+"name": "Baikal",
+"zone": "rus",
+"of": [
+"RUS/Irkutsk",
+"RUS/Buryat",
+"RUS/Chita"
+]
+},
+{
+"id": "yakutia",
+"name": "Yakutia",
+"zone": "rus",
+"of": [
+"RUS/Sakha (Yakutia)"
+]
+},
+{
+"id": "kamchatka",
+"name": "Kamchatka",
+"zone": "rus",
+"of": [
+"RUS/Kamchatka",
+"RUS/Chukchi Autonomous Okrug",
+"RUS/Maga Buryatdan"
+]
+},
+{
+"id": "amur",
+"name": "Amur",
+"zone": "rus",
+"of": [
+"RUS/Amur",
+"RUS/Khabarovsk",
+"RUS/Primor'ye",
+"RUS/Yevrey",
+"RUS/Sakhalin"
+]
+},
+{
+"id": "ural",
+"name": "Urals",
+"zone": "rus",
+"of": [
+"RUS/Bashkortostan",
+"RUS/Chelyabinsk",
+"RUS/Kurgan",
+"RUS/Sverdlovsk",
+"RUS/Perm'",
+"RUS/Udmurt",
+"RUS/Komi",
+"RUS/Nenets",
+"RUS/Orenburg",
+"RUS/Kirov",
+"RUS/Tatarstan",
+"RUS/Samara"
+]
+},
+{
+"id": "moscow",
+"name": "Western Russia",
+"zone": "east",
+"of": [
+"RUS/*"
+]
+},
+{
+"id": "turkey",
+"name": "Turkey",
+"zone": "mid",
+"of": [
+"TUR",
+"CYP",
+"CYN"
+]
+},
+{
+"id": "levant",
+"name": "Levant & Iraq",
+"zone": "mid",
+"of": [
+"SYR",
+"LBN",
+"ISR",
+"PSX",
+"JOR",
+"IRQ"
+]
+},
+{
+"id": "arabia",
+"name": "Arabia",
+"zone": "mid",
+"of": [
+"SAU",
+"KWT",
+"QAT",
+"ARE",
+"BHR"
+]
+},
+{
+"id": "aden",
+"name": "Gulf of Aden",
+"zone": "mid",
+"of": [
+"YEM",
+"OMN"
+]
+},
+{
+"id": "iran",
+"name": "Iran",
+"zone": "mid",
+"of": [
+"IRN"
+]
+},
+{
+"id": "caucasus",
+"name": "Caucasus",
+"zone": "mid",
+"of": [
+"GEO",
+"ARM",
+"AZE"
+]
+},
+{
+"id": "morocco",
+"name": "Morocco",
+"zone": "north",
+"of": [
+"MAR",
+"SAH"
+]
+},
+{
+"id": "algeria",
+"name": "Algeria",
+"zone": "north",
+"of": [
+"DZA",
+"TUN"
+]
+},
+{
+"id": "libya",
+"name": "Libya",
+"zone": "north",
+"of": [
+"LBY"
+]
+},
+{
+"id": "egypt",
+"name": "Egypt",
+"zone": "north",
+"of": [
+"EGY"
+]
+},
+{
+"id": "sahel",
+"name": "Western Sahel",
+"zone": "waf",
+"of": [
+"MRT",
+"MLI",
+"SEN",
+"GMB",
+"GNB",
+"BFA"
+]
+},
+{
+"id": "guinea",
+"name": "Guinea Coast",
+"zone": "waf",
+"of": [
+"GIN",
+"SLE",
+"LBR",
+"CIV",
+"GHA",
+"TGO",
+"BEN"
+]
+},
+{
+"id": "nigeria",
+"name": "Niger Delta",
+"zone": "waf",
+"of": [
+"NGA",
+"NER"
+]
+},
+{
+"id": "chad",
+"name": "Chad Basin",
+"zone": "waf",
+"of": [
+"TCD",
+"CAF",
+"CMR"
+]
+},
+{
+"id": "congo",
+"name": "Congo",
+"zone": "waf",
+"of": [
+"COD",
+"COG",
+"GAB",
+"GNQ"
+]
+},
+{
+"id": "sudan",
+"name": "Sudan",
+"zone": "saf",
+"of": [
+"SDN",
+"SDS"
+]
+},
+{
+"id": "horn",
+"name": "Horn of Africa",
+"zone": "saf",
+"of": [
+"ETH",
+"ERI",
+"DJI",
+"SOM",
+"SOL"
+]
+},
+{
+"id": "rift",
+"name": "Great Rift",
+"zone": "saf",
+"of": [
+"KEN",
+"UGA",
+"TZA",
+"RWA",
+"BDI"
+]
+},
+{
+"id": "angola",
+"name": "Angola & Zambia",
+"zone": "saf",
+"of": [
+"AGO",
+"ZMB"
+]
+},
+{
+"id": "zambezi",
+"name": "Zambezi",
+"zone": "saf",
+"of": [
+"MOZ",
+"ZWE",
+"MWI"
+]
+},
+{
+"id": "cape",
+"name": "Southern Cape",
+"zone": "saf",
+"of": [
+"ZAF",
+"NAM",
+"BWA",
+"LSO",
+"SWZ"
+]
+},
+{
+"id": "madagascar",
+"name": "Madagascar",
+"zone": "saf",
+"of": [
+"MDG"
+]
+},
+{
+"id": "kazakh",
+"name": "Kazakhstan",
+"zone": "steppe",
+"of": [
+"KAZ"
+]
+},
+{
+"id": "silk",
+"name": "Silk Road",
+"zone": "steppe",
+"of": [
+"UZB",
+"TKM",
+"KGZ",
+"TJK"
+]
+},
+{
+"id": "indus",
+"name": "Indus",
+"zone": "steppe",
+"of": [
+"AFG",
+"PAK"
+]
+},
+{
+"id": "delhi",
+"name": "Northern India",
+"zone": "steppe",
+"of": [
+"IND/Ladakh",
+"IND/Chandigarh",
+"IND/Delhi",
+"IND/Himachal Pradesh",
+"IND/Haryana",
+"IND/Jammu and Kashmir",
+"IND/Punjab",
+"IND/Rajasthan",
+"IND/Uttar Pradesh",
+"IND/Uttarakhand",
+"IND/Gujarat",
+"IND/Madhya Pradesh",
+"KAS"
+]
+},
+{
+"id": "deccan",
+"name": "Deccan",
+"zone": "steppe",
+"of": [
+"IND/Telangana",
+"IND/Andhra Pradesh",
+"IND/Kerala",
+"IND/Karnataka",
+"IND/Goa",
+"IND/Maharashtra",
+"IND/Tamil Nadu",
+"IND/Puducherry",
+"IND/Odisha",
+"IND/Chhattisgarh",
+"LKA"
+]
+},
+{
+"id": "bengal",
+"name": "Bay of Bengal",
+"zone": "steppe",
+"of": [
+"IND/*",
+"BGD",
+"NPL",
+"BTN"
+]
+},
+{
+"id": "xinjiang",
+"name": "Xinjiang",
+"zone": "asia",
+"of": [
+"CHN/Xinjiang"
+]
+},
+{
+"id": "tibet",
+"name": "Tibetan Plateau",
+"zone": "asia",
+"of": [
+"CHN/Xizang",
+"CHN/Qinghai"
+]
+},
+{
+"id": "mongolia",
+"name": "Mongolia",
+"zone": "asia",
+"of": [
+"MNG"
+]
+},
+{
+"id": "manchuria",
+"name": "Northeast China",
+"zone": "asia",
+"of": [
+"CHN/Heilongjiang",
+"CHN/Jilin",
+"CHN/Liaoning",
+"CHN/Inner Mongol"
+]
+},
+{
+"id": "yellow",
+"name": "Yellow River",
+"zone": "asia",
+"of": [
+"CHN/Gansu",
+"CHN/Ningxia",
+"CHN/Shaanxi",
+"CHN/Shanxi",
+"CHN/Hebei",
+"CHN/Beijing",
+"CHN/Tianjin",
+"CHN/Shandong",
+"CHN/Henan",
+"CHN/Jiangsu",
+"CHN/Anhui",
+"CHN/Shanghai"
+]
+},
+{
+"id": "pearl",
+"name": "Southern China",
+"zone": "asia",
+"of": [
+"CHN/*",
+"HKG",
+"MAC"
+]
+},
+{
+"id": "korea",
+"name": "Korea",
+"zone": "asia",
+"of": [
+"KOR",
+"PRK"
+]
+},
+{
+"id": "japan",
+"name": "Japan",
+"zone": "asia",
+"of": [
+"JPN"
+]
+},
+{
+"id": "burma",
+"name": "Myanmar",
+"zone": "sea",
+"of": [
+"MMR"
+]
+},
+{
+"id": "mekong",
+"name": "Mekong",
+"zone": "sea",
+"of": [
+"THA",
+"LAO",
+"KHM",
+"VNM"
+]
+},
+{
+"id": "luzon",
+"name": "Philippines & Taiwan",
+"zone": "sea",
+"of": [
+"PHL",
+"TWN"
+]
+},
+{
+"id": "sumatra",
+"name": "Malacca Strait",
+"zone": "sea",
+"of": [
+"MYS",
+"SGP",
+"BRN",
+"IDN/Aceh",
+"IDN/Bengkulu",
+"IDN/Lampung",
+"IDN/Sumatera Selatan",
+"IDN/Bangka-Belitung",
+"IDN/Jambi",
+"IDN/Sumatera Utara",
+"IDN/Riau",
+"IDN/Kepulauan Riau",
+"IDN/Sumatera Barat"
+]
+},
+{
+"id": "borneo",
+"name": "Java & Borneo",
+"zone": "sea",
+"of": [
+"IDN/Kalimantan Timur",
+"IDN/Jawa Barat",
+"IDN/Jawa Tengah",
+"IDN/Banten",
+"IDN/Jakarta Raya",
+"IDN/Kalimantan Barat",
+"IDN/Bali",
+"IDN/Jawa Timur",
+"IDN/Kalimantan Selatan",
+"IDN/Kalimantan Tengah",
+"IDN/Yogyakarta",
+"IDN/Nusa Tenggara Barat"
+]
+},
+{
+"id": "papua",
+"name": "New Guinea",
+"zone": "oce",
+"of": [
+"PNG",
+"IDN/Papua",
+"IDN/Papua Barat",
+"SLB"
+]
+},
+{
+"id": "celebes",
+"name": "Celebes Sea",
+"zone": "sea",
+"of": [
+"IDN/*",
+"TLS"
+]
+},
+{
+"id": "outback",
+"name": "Western Australia",
+"zone": "oce",
+"of": [
+"AUS/Western Australia",
+"AUS/Northern Territory",
+"AUS/South Australia"
+]
+},
+{
+"id": "coral",
+"name": "Coral Coast",
+"zone": "oce",
+"of": [
+"AUS/*"
+]
+},
+{
+"id": "zealand",
+"name": "New Zealand",
+"zone": "oce",
+"of": [
+"NZL"
+]
+}
+],
+"sea": [
+[
+"alaska",
+"kamchatka"
+],
+[
+"greenland",
+"northwest"
+],
+[
+"greenland",
+"quebec"
+],
+[
+"greenland",
+"iceland"
+],
+[
+"iceland",
+"isles"
+],
+[
+"iceland",
+"scandi"
+],
+[
+"isles",
+"france"
+],
+[
+"isles",
+"scandi"
+],
+[
+"isles",
+"germany"
+],
+[
+"scandi",
+"germany"
+],
+[
+"iberia",
+"morocco"
+],
+[
+"italy",
+"algeria"
+],
+[
+"italy",
+"balkans"
+],
+[
+"italy",
+"libya"
+],
+[
+"antilles",
+"atlantic"
+],
+[
+"antilles",
+"mexico"
+],
+[
+"antilles",
+"guiana"
+],
+[
+"isthmus",
+"antilles"
+],
+[
+"brazil",
+"guinea"
+],
+[
+"egypt",
+"turkey"
+],
+[
+"aden",
+"horn"
+],
+[
+"arabia",
+"horn"
+],
+[
+"madagascar",
+"zambezi"
+],
+[
+"madagascar",
+"rift"
+],
+[
+"madagascar",
+"cape"
+],
+[
+"iran",
+"aden"
+],
+[
+"japan",
+"korea"
+],
+[
+"japan",
+"amur"
+],
+[
+"japan",
+"manchuria"
+],
+[
+"japan",
+"luzon"
+],
+[
+"luzon",
+"pearl"
+],
+[
+"luzon",
+"sumatra"
+],
+[
+"luzon",
+"celebes"
+],
+[
+"sumatra",
+"mekong"
+],
+[
+"sumatra",
+"borneo"
+],
+[
+"borneo",
+"celebes"
+],
+[
+"celebes",
+"papua"
+],
+[
+"celebes",
+"outback"
+],
+[
+"borneo",
+"outback"
+],
+[
+"papua",
+"coral"
+],
+[
+"coral",
+"zealand"
+],
+[
+"deccan",
+"sumatra"
+],
+[
+"caucasus",
+"turkey"
+],
+[
+"balkans",
+"turkey"
+],
+[
+"scandi",
+"baltic"
+],
+[
+"plata",
+"cape"
+],
+[
+"indus",
+"aden"
+]
+]
+}
