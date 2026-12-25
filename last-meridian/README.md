@@ -8,13 +8,45 @@ A turn-based world conquest game that runs in the browser: a 3D map built from r
 cd last-meridian && python3 -m http.server 8000
 ```
 
-Then open http://localhost:8000. It needs a web server (opening `index.html` directly will not load the textures) and a browser with WebGL2. There is no build step; any static host works.
+Then open http://localhost:8000. It needs a web server (opening `index.html` directly will not load the textures) and a browser with WebGL2. There is no build step; any static host works for single-player.
+
+## Multiplayer
+
+"Play with friends" appears when the page is served by the match server, a Cloudflare Worker with one Durable Object per match.
+
+Try it locally (open http://localhost:8787 in two different browsers, or one normal and one private window):
+
+```bash
+npm install && npm run dev
+```
+
+Put it online (needs a Cloudflare account; the first command opens a browser to sign in):
+
+```bash
+npx wrangler login
+```
+
+```bash
+npm run deploy
+```
+
+How it behaves:
+
+- The server owns the match. Browsers send orders, the server checks and resolves them, and each player is sent only what they can see.
+- A turn resolves when everyone is ready or the timer runs out. Orders made so far still count.
+- A player offline for 60 seconds is no longer waited for, and AI plays their turns until they return. If everyone leaves, the match pauses.
+- Rooms are deleted after 24 hours without anyone in them.
+- There are no accounts. A random ID in the browser holds your seat, so rejoin from the same browser.
+- Anyone who can reach the site can create rooms; add a Cloudflare rate-limiting rule on `/api/rooms` before sharing it widely.
 
 ## Files
 
 - `js/rules.js`: rules, combat and AI, with no browser code. Balance numbers are at the top.
 - `js/scene.js`: map shaders, armies, effects, camera and labels (three.js).
 - `js/game.js`: screens, input and turn flow. `js/audio.js`: synthesised sound.
+- `js/net.js`: browser side of the match connection.
+- `server/room.js`: match logic (lobby, turns, timers, dropouts), no network code. `server/view.js`: what each player may see. `server/worker.js`: the Cloudflare host. `wrangler.jsonc`: its settings.
+- `tools/test-rooms.mjs`: plays online matches with bad input, dropouts and fog-leak checks. `npm test` runs all tests.
 - `tools/territories.json`: which regions make up each territory, plus sea routes. Edited through `tools/mk_terr.py`.
 - `tools/simulate.mjs`: plays AI-only games to check rules and balance: `node tools/simulate.mjs 60`.
 

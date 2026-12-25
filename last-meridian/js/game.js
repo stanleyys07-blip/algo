@@ -3,9 +3,10 @@
 const $ = id => document.getElementById(id), {FACTIONS, OPS, DIFF, MAX_INTEL} = LM, G = LM.create(MAP), KEY = 'last-meridian';
 const icon = n => `<svg aria-hidden="true"><use href="#${n}"/></svg>`, name = t => G.T[t].name;
 const store = {get(k, d) { try { return JSON.parse(localStorage.getItem(KEY + k)) ?? d; } catch { return d; } }, set(k, v) { try { v == null ? localStorage.removeItem(KEY + k) : localStorage.setItem(KEY + k, JSON.stringify(v)); } catch {} }};
-let shown = 1, S = null, V, mode = 'title', ord = blank(), sel = -1, dst = -1, op = null, skip = false, busy = false, cfg = {faction: 0, rivals: 4, diff: 'veteran', goal: 60, fog: false, ...store.get('-cfg', {})};
+let NET = null, queue = [], shown = 1, S = null, V, mode = 'title', ord = blank(), sel = -1, dst = -1, op = null, skip = false, busy = false, cfg = {faction: 0, rivals: 4, diff: 'veteran', goal: 60, fog: false, ...store.get('-cfg', {})};
 const prefs = {sound: true, quality: 'auto', ...store.get('-prefs', {})};
 function blank() { return {deploy: {}, moves: [], ops: []}; }
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), counts = () => S.counts || G.counts(S), who = p => S.players[p].name || F(p).name;
 const F = p => FACTIONS[S.players[p].f], left = () => G.income(S, 0).total - Object.values(ord.deploy).reduce((a, b) => a + b, 0), intelLeft = () => S.players[0].intel - ord.ops.reduce((n, o) => n + G.opCost(S, 0, o.kind), 0);
 const garrison = t => S.army[t] + (ord.deploy[t] || 0) - ord.ops.reduce((n, o) => n + (o.kind === 'airlift' ? (o.from === t ? o.n : 0) : 0), 0), arriving = t => ord.ops.reduce((n, o) => n + (o.kind === 'airlift' && o.to === t ? o.n : 0), 0);
 const free = (t, but) => garrison(t) - 1 - ord.moves.reduce((n, m) => n + (m !== but && m.from === t ? m.n : 0), 0);
@@ -21,18 +22,19 @@ addEventListener('pointerdown', () => Sound.start(), {capture: true}); addEventL
 
 // ---------- helpers
 let bannerT; function banner(txt, sub, col, ms = 1500) { const b = $('banner'); b.innerHTML = '<div><span></span><small></small></div>'; b.querySelector('span').textContent = txt; b.querySelector('small').textContent = sub || ''; b.style.setProperty('--b', col || 'var(--bone)'); b.classList.add('on'); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('on'), ms); }
-function show(id) { for (const s of ['title', 'setup', 'hud']) $(s).hidden = s !== id; }
+function show(id) { for (const s of ['title', 'setup', 'online', 'hud']) $(s).hidden = s !== id; }
 function segs(host, items, get, set) { let d = host.querySelector('div'); if (!d) { d = document.createElement('div'); d.setAttribute('role', 'radiogroup'); d.setAttribute('aria-label', host.querySelector('span').textContent); host.append(d); } d.innerHTML = items.map(([v, l, t]) => `<button class="seg" role="radio" aria-checked="${get() === v}" title="${t || ''}">${l}</button>`).join(''); [...d.children].forEach((b, i) => b.onclick = () => { Sound.click(); set(items[i][0]); segs(host, items, get, set); d.children[i].focus(); }); }
 function modal(html) { $('sheet').innerHTML = html; $('modal').hidden = false; $('sheet').querySelector('button')?.focus({preventScroll: true}); $('sheet').querySelectorAll('[data-x]').forEach(b => b.onclick = closeModal); }
 function closeModal() { if (S && S.winner != null && mode === 'over') return; $('modal').hidden = true; }
 $('modal').onclick = e => { if (e.target === $('modal')) closeModal(); };
 function paint(f) { document.documentElement.style.setProperty('--fac', FACTIONS[f].color); }
 function push(owner = S.owner, army = S.army) { const w = V.view; w.owner = owner.slice(); w.army = army.slice(); w.color = S.players.map((_, p) => F(p).color); w.hq = S.players.map(q => q.hq); w.vis = S.players[0].hq < 0 ? Array(G.N).fill(true) : G.visible({...S, owner}, 0); w.zones = G.zones.map(z => { const o = owner[z.t[0]]; return o >= 0 && z.t.every(i => owner[i] === o) ? o : -1; }); w.show = true; V.sync(); }
-const save = () => store.set('-save', S && S.players[0].hq >= 0 && S.winner == null ? {S, ord} : null);
+let draftT; const save = () => { if (NET) { clearTimeout(draftT); if (mode === 'plan') { const turn = S.turn; draftT = setTimeout(() => NET && mode === 'plan' && S.turn === turn && Net.send({t: 'draft', turn, ord}), 350); } return; } store.set('-save', S && S.players[0].hq >= 0 && S.winner == null ? {S, ord} : null); };
 
 // ---------- title and setup
 let fly;
 function toTitle() {
+  if (NET) leaveNet();
   mode = 'title'; S = null; show('title'); $('modal').hidden = true; const w = V.view; w.show = false; w.owner = Array(G.N).fill(-1); w.army = Array(G.N).fill(0); w.vis = Array(G.N).fill(true); w.hq = []; w.sel = w.hover = -1; w.targets = new Set(); w.fort = new Set(); V.setOrders([]);
   // a living front line behind the menu
   w.color = FACTIONS.map(f => f.color); const seeds = ['turkey', 'indus', 'silk', 'yamal', 'yellow', 'bengal'].map(i => G.hops(G.idx[i])); for (let i = 0; i < G.N; i++) { const d = seeds.map(h => h[i]), m = Math.min(...d); if (m < 3) { w.owner[i] = d.indexOf(m); w.army[i] = 6 + (i * 7) % 22; } } V.sync();
@@ -49,7 +51,7 @@ function toSetup() {
   segs($('opt-fog'), [[false, 'Off'], [true, 'On', 'You only see territories next to yours.']], () => cfg.fog, v => cfg.fog = v);
 }
 function begin() { store.set('-cfg', cfg); S = G.newGame(cfg); ord = blank(); V.cinematic(null); mode = 'hq'; show('hud'); push(); V.view.vis.fill(true); V.overview(); render(); banner('Place your headquarters', 'Pick any territory on the map', F(0).color, 2200); Sound.turn(); }
-function resume(sv) { S = sv.S; ord = {...blank(), ...sv.ord}; paint(S.players[0].f); V.cinematic(null); show('hud'); startTurn(true); }
+function resume(sv) { S = sv.S; S.players.forEach((q, i) => q.stats ||= i ? {won: 0, lost: 0, taken: 0, killed: 0} : S.stats); ord = {...blank(), ...sv.ord}; paint(S.players[0].f); V.cinematic(null); show('hud'); startTurn(true); }
 $('btn-new').onclick = () => { Sound.click(); toSetup(); }; $('setup-back').onclick = () => { Sound.click(); toTitle(); }; $('btn-start').onclick = begin; $('btn-continue').onclick = () => { const sv = store.get('-save', null); if (sv) resume(sv); };
 $('btn-how').onclick = how; $('btn-set').onclick = settings;
 function how() { modal(`<h2>How to play</h2><ol>
@@ -59,7 +61,7 @@ function how() { modal(`<h2>How to play</h2><ol>
 <li><b>Use intel.</b> You gain 1 a turn, and 1 more when you capture something. Spend it on airstrikes, fortifications and airlifts.</li></ol>
 <p>Each attacker destroys 0.62 defenders, and each defender destroys 0.66 attackers. Highlands defend 10% better, mountains 25%, headquarters another 20%. A headquarters pays +3 to whoever holds it. One army always stays behind.</p>
 <p class="credit">Drag to pan, scroll or pinch to zoom. Shift-click deploys 5. Space executes, Z undoes, Esc cancels.</p><div class="acts"><button data-x class="go">Got it</button></div>`); }
-function settings() { modal(`<h2>${S ? 'Paused' : 'Settings'}</h2><div class="opt" id="o-s"><span>Sound</span></div><div class="opt" id="o-q"><span>Graphics</span></div><div class="acts"><button data-x class="go">${S ? 'Back to the war' : 'Done'}</button>${S ? '<button id="m-how">How to play</button><button id="m-quit">Save and quit</button>' : ''}</div><p class="credit">Map data: Natural Earth, AWS Terrain Tiles (Mapzen, SRTM, ETOPO1, GMTED2010) and NASA imagery. Territories are drawn for play and take no position on real borders.</p>`);
+function settings() { modal(`<h2>${S && !NET ? 'Paused' : 'Settings'}</h2><div class="opt" id="o-s"><span>Sound</span></div><div class="opt" id="o-q"><span>Graphics</span></div><div class="acts"><button data-x class="go">${S ? 'Back to the war' : 'Done'}</button>${S ? `<button id="m-how">How to play</button><button id="m-quit">${NET ? 'Leave match' : 'Save and quit'}</button>` : ''}</div><p class="credit">Map data: Natural Earth, AWS Terrain Tiles (Mapzen, SRTM, ETOPO1, GMTED2010) and NASA imagery. Territories are drawn for play and take no position on real borders.</p>`);
   segs($('o-s'), [[true, 'On'], [false, 'Off']], () => prefs.sound, setSound); segs($('o-q'), [['auto', 'Automatic'], ['high', 'High'], ['low', 'Low']], () => prefs.quality, v => { prefs.quality = v; V.quality(v); store.set('-prefs', prefs); }); if (S) { $('m-how').onclick = how; $('m-quit').onclick = () => { if (!busy) save(); skip = true; toTitle(); }; } }
 function setSound(v) { prefs.sound = v; Sound.set(v); store.set('-prefs', prefs); $('t-sound').innerHTML = icon(v ? 'i-sound' : 'i-mute'); }
 setSound(prefs.sound); $('t-sound').onclick = () => setSound(!prefs.sound); $('t-menu').onclick = settings; $('t-globe').onclick = () => { Sound.click(); V.overview(); };
@@ -67,6 +69,7 @@ setSound(prefs.sound); $('t-sound').onclick = () => setSound(!prefs.sound); $('t
 // ---------- turn flow
 function startTurn(quiet) {
   mode = 'plan'; shown = S.turn; busy = false; skip = false; sel = dst = -1; op = null; V.view.fort = new Set(); push(); refreshOrders(); const mine = S.owner.map((o, i) => o === 0 ? i : -1).filter(i => i >= 0);
+  if (!mine.length) { mode = 'watch'; V.overview(); return render(); }
   const hq = S.owner[S.players[0].hq] === 0 ? S.players[0].hq : mine[0]; V.look([hq, ...G.nb[hq]], .9); if (!quiet) save(); render(); banner(`Turn ${S.turn}`, `${G.income(S, 0).total} reinforcements ready`, F(0).color, 1300);
 }
 function refreshOrders() { V.setOrders([...ord.moves.map(m => ({...m, color: S.owner[m.to] === 0 ? '#dfe5df' : F(0).color})), ...ord.ops.filter(o => o.kind === 'airlift').map(o => ({...o, color: '#8fd8ff'}))]); const a = S.army.slice(); for (let i = 0; i < G.N; i++) if (S.owner[i] === 0) a[i] = garrison(i) + arriving(i); V.view.army = a; V.view.fort = new Set(ord.ops.filter(o => o.kind === 'fortify').map(o => o.to)); V.sync(); }
@@ -78,7 +81,7 @@ function changed() { refreshOrders(); save(); render(); }
 function undo() { const h = hist.pop(); if (!h || busy) return Sound.no(); if (h.k === 'deploy') { const n = Math.min(h.n, ord.deploy[h.t] || 0); ord.deploy[h.t] -= n; if (!ord.deploy[h.t]) delete ord.deploy[h.t]; trim(); } else if (h.k === 'move') ord.moves = ord.moves.filter(m => m !== h.m); else ord.ops = ord.ops.filter(o => o !== h.o); Sound.click(); setSel(-1); changed(); }
 function trim() { for (const o of ord.ops) if (o.kind === 'airlift') o.n = Math.min(o.n, S.army[o.from] + (ord.deploy[o.from] || 0) - 1); ord.ops = ord.ops.filter(o => o.kind !== 'airlift' || o.n > 0); for (const m of ord.moves) m.n = Math.min(m.n, free(m.from, m)); ord.moves = ord.moves.filter(m => m.n > 0); }
 function click(t, ev) {
-  if (mode === 'hq') { if (t < 0) return; S.players[0].hq = -1; G.placeHQs(S, t); push(); V.ring(V.anchor[t], 7, F(0).color); Sound.boom(.6); hist = []; ord = blank(); mode = 'wait'; render(); setTimeout(() => mode === 'wait' && startTurn(), 900); return; }
+  if (mode === 'hq') { if (t < 0) return; if (NET) { if (S.players[0].hq < 0) { if (S.owner[t] >= 0) { Sound.no(); return flashHint('That spot is taken. Pick another.'); } Net.send({t: 'hq', at: t}); } return; } S.players[0].hq = -1; G.placeHQs(S, t); push(); V.ring(V.anchor[t], 7, F(0).color); Sound.boom(.6); hist = []; ord = blank(); mode = 'wait'; render(); setTimeout(() => mode === 'wait' && startTurn(), 900); return; }
   if (mode !== 'plan') return; const mine = t >= 0 && S.owner[t] === 0;
   if (op) { useOp(t); return; }
   if (t < 0) { setSel(-1); render(); return; }
@@ -97,49 +100,57 @@ function useOp(t) {
 let hintT; function flashHint(m) { $('hint').textContent = m; clearTimeout(hintT); hintT = setTimeout(render, 2200); }
 
 async function execute() {
-  if (mode !== 'plan' || busy) return; busy = true; mode = 'play'; skip = false; op = null; setSel(-1); V.setOrders([]); V.view.fort = new Set(); render(); Sound.turn(); const game = S;
-  if (left() > 0) { const own = S.owner.map((o, i) => o === 0 ? i : -1).filter(i => i >= 0), t = own.map(i => [G.nb[i].filter(j => S.owner[j] > 0).reduce((n, j) => n + S.army[j], 0), i]).sort((a, b) => b[0] - a[0])[0][1]; ord.deploy[t] = (ord.deploy[t] || 0) + left(); }
-  const o0 = S.owner.slice(), a0 = S.army.slice(), all = S.players.map((q, p) => p === 0 ? ord : q.alive ? G.think(S, p) : null), ev = G.resolve(S, all), o = o0, a = a0, w = V.view, flights = [];
-  const seen = e => (e.after || []).some(([t]) => w.vis[t]) || e.p === 0 || e.d === 0, apply = e => { for (const [t, x, y] of e.after || []) { if (o[t] !== x) { V.ring(V.anchor[t], 5, x < 0 ? '#ffffff' : F(x).color, 1.1); V.pop(t); } o[t] = x; a[t] = y; } push(o, a); };
+  if (mode !== 'plan' || busy) return;
+  if (NET) { clearTimeout(draftT); if (!Net.send({t: 'ready', turn: S.turn, ord})) return flashHint('Waiting for the connection. Your orders are safe here.'); mode = 'sent'; op = null; setSel(-1); Sound.turn(); return render(); }
+  G.autoDeploy(S, 0, ord); const o0 = S.owner.slice(), a0 = S.army.slice(), ev = G.resolve(S, S.players.map((q, p) => p === 0 ? ord : q.alive ? G.think(S, p) : null)); return play(ev, o0, a0);
+}
+async function play(ev, o0, a0) {
+  busy = true; mode = 'play'; skip = false; op = null; setSel(-1); V.setOrders([]); V.view.fort = new Set(); render(); if (!NET) Sound.turn(); const game = S;
+  const o = o0, a = a0, w = V.view, flights = [];
+  const seen = e => (e.after || []).some(([t]) => w.vis[t]) || e.p === 0 || e.d === 0, apply = e => { for (const [t, x, y] of e.reveal || []) { o[t] = x; a[t] = y; } for (const [t, x, y] of e.after || []) { if (o[t] !== x) { V.ring(V.anchor[t], 5, x < 0 ? '#ffffff' : F(x).color, 1.1); V.pop(t); } o[t] = x; a[t] = y; } push(o, a); };
   ord = blank(); hist = []; save(); push(o, a); w.army = a.slice();
   for (const e of ev.filter(e => e.type === 'deploy')) { apply(e); if (w.vis[e.t]) { V.pop(e.t); if (!skip) V.floatText(e.t, '+' + e.n, '#f0ece0'); } } if (!skip) { V.overview(); Sound.deploy(); await V.wait(.9); }
   for (const e of ev) {
-    if (S !== game || mode !== 'play') return; if (e.type === 'deploy') continue; if (skip || !seen(e)) { apply(e); if (!['zone', 'out'].includes(e.type)) continue; } const c = e.p >= 0 ? F(e.p).color : '#fff', mine = e.p === 0 || e.d === 0 || e.victim === 0;
+    if (S !== game || mode !== 'play') return; if (e.type === 'deploy') continue; if (e.type === 'sync' || skip || !seen(e)) { apply(e); if (!['zone', 'out'].includes(e.type)) continue; } const c = e.p >= 0 ? F(e.p).color : '#fff', mine = e.p === 0 || e.d === 0 || e.victim === 0;
     if (e.type === 'fortify') { w.fort.add(e.t); V.sync(); V.ring(V.anchor[e.t], 3.5, c); }
     else if (e.type === 'airlift') { if (e.p === 0) V.look([e.from, e.to]); Sound.engine(); await V.airlift(e.from, e.to, e.n, c); apply(e); }
     else if (e.type === 'strike') { if (mine) { V.look([e.t, ...G.nb[e.t].slice(0, 2)], .8); await V.wait(.45); } const src = G.nb[e.t].find(j => o[j] === e.p); Sound.jet(); setTimeout(() => skip || Sound.boom(1), 800); await V.strike(src, e.t, c); V.floatText(e.t, '−' + e.n, '#ff8a66', true); apply(e); await V.wait(mine ? .5 : .15); }
     else if (e.type === 'move') { const run = V.march(e.from, e.to, e.n, c, .6); a[e.from] = e.after[0][2]; push(o, a); if (e.p === 0) { Sound.engine(); await V.wait(.22); } run.then(() => { }); flights.push(run); apply(e); }
     else if (e.type === 'battle') {
       const go = async () => { const g = [...a]; g[e.from] -= e.n; if (mine) { w.army = g; } const m = V.march(e.from, e.to, e.n, c, mine ? .62 : .5); if (mine) Sound.engine(); await V.wait(mine ? .4 : .3); if (mine) Sound.guns(); const b = V.battle(e.from, e.to, mine ? 1 : .6); await Promise.all([m, b]); if (skip && S !== game) return; Sound.boom(mine ? .7 : .22); if (mine) V.floatText(e.to, e.win ? 'Captured' : `Held, −${e.kill}`, e.win ? c : '#f0ece0', true); };
-      if (mine) { V.look([e.from, e.to]); await V.wait(.28); await go(); apply(e); await V.wait(e.win ? .32 : .5); if (e.hqFell >= 0) { banner('Headquarters captured', `${F(e.p).name} took ${name(e.to)} from ${F(e.hqFell).name}`, c); await V.wait(1.4); } } else { V.dist() < 90 && !flights.length && V.overview(); const r = go(); await V.wait(.34); apply(e); flights.push(r); }
+      if (mine) { V.look([e.from, e.to]); await V.wait(.28); await go(); apply(e); await V.wait(e.win ? .32 : .5); if (e.hqFell >= 0) { banner('Headquarters captured', `${who(e.p)} took ${name(e.to)} from ${who(e.hqFell)}`, c); await V.wait(1.4); } } else { V.dist() < 90 && !flights.length && V.overview(); const r = go(); await V.wait(.34); apply(e); flights.push(r); }
     }
-    else if (e.type === 'zone' && (e.p === 0 || !skip)) { if (e.p === 0) { V.look(G.zones[e.z].t, .85); } Sound.zone(); banner(G.zones[e.z].name, `${F(e.p).name} holds the theatre: +${G.zones[e.z].bonus} every turn`, c, 1500); await V.wait(e.p === 0 ? 1.5 : 1.1); }
-    else if (e.type === 'out') { banner(`${F(e.p).name} eliminated`, `Finished by ${F(e.by).name}`, F(e.by).color, 1700); Sound.boom(1); await V.wait(1.5); }
+    else if (e.type === 'zone' && (e.p === 0 || !skip)) { if (e.p === 0) { V.look(G.zones[e.z].t, .85); } Sound.zone(); banner(G.zones[e.z].name, `${who(e.p)} holds the theatre: +${G.zones[e.z].bonus} every turn`, c, 1500); await V.wait(e.p === 0 ? 1.5 : 1.1); }
+    else if (e.type === 'out') { banner(`${who(e.p)} eliminated`, `Finished by ${who(e.by)}`, F(e.by).color, 1700); Sound.boom(1); await V.wait(1.5); }
   }
-  if (S !== game || mode !== 'play') return; await V.wait(skip ? .1 : .5); if (S !== game || mode !== 'play') return; if (S.winner != null) return finish(); startTurn();
+  if (S !== game || mode !== 'play') return; await V.wait(skip ? .1 : .5); if (S !== game || mode !== 'play') return; if (S.winner != null) return finish(); startTurn(); if (NET) nextTurn();
 }
 function finish() {
-  mode = 'over'; busy = false; push(); store.set('-save', null); V.overview(); render(); const win = S.winner === 0, f = F(S.winner), h = S.history, c = G.counts(S); win ? Sound.win() : Sound.lose();
+  mode = 'over'; busy = false; push(); if (!NET) store.set('-save', null); V.overview(); render(); const win = S.winner === 0, f = F(S.winner), h = S.history, c = counts(); win ? Sound.win() : Sound.lose();
   if (win) for (let i = 0; i < 9; i++) setTimeout(() => V.ring(V.anchor[S.players[0].hq], 8 + i * 5, f.color, 1.6), i * 260);
   const X = i => i / Math.max(1, h.length - 1) * 640, Y = v => 180 - v / Math.max(...h.flat(), 1) * 170;
-  setTimeout(() => modal(`<h2 style="color:${f.color}">${win ? 'The world is yours' : `${f.name} wins`}</h2><p>${win ? `You hold ${c[0]} of ${G.N} territories after ${S.turn - 1} ${S.turn === 2 ? 'turn' : 'turns'}.` : c[0] ? `They hold ${c[S.winner]} territories to your ${c[0]}.` : 'Your last territory has fallen.'}</p>
-<div class="nums">${[['taken', 'territories captured'], ['killed', 'armies destroyed'], ['lost', 'armies lost']].map(([k, l]) => `<div><b>${S.stats[k]}</b><span>${l}</span></div>`).join('')}<div><b>${S.turn - 1}</b><span>${S.turn === 2 ? 'turn' : 'turns'}</span></div></div>
+  const g = S; setTimeout(() => S !== g || mode !== 'over' || modal(`<h2 style="color:${f.color}">${win ? 'The world is yours' : `${esc(who(S.winner))} wins`}</h2><p>${win ? `You hold ${c[0]} of ${G.N} territories after ${S.turn - 1} ${S.turn === 2 ? 'turn' : 'turns'}.` : c[0] ? `They hold ${c[S.winner]} territories to your ${c[0]}.` : 'Your last territory has fallen.'}</p>
+<div class="nums">${[['taken', 'territories captured'], ['killed', 'armies destroyed'], ['lost', 'armies lost']].map(([k, l]) => `<div><b>${S.players[0].stats[k]}</b><span>${l}</span></div>`).join('')}<div><b>${S.turn - 1}</b><span>${S.turn === 2 ? 'turn' : 'turns'}</span></div></div>
 <svg id="chart" viewBox="0 0 640 184" preserveAspectRatio="none" role="img" aria-label="Territories held by each faction over time">${S.players.map((_, p) => `<polyline fill="none" stroke="${F(p).color}" stroke-width="${p ? 2.5 : 5}" vector-effect="non-scaling-stroke" points="${h.map((r, i) => X(i).toFixed(1) + ',' + Y(r[p]).toFixed(1)).join(' ')}"/>`).join('')}</svg><p class="credit">Territories held, turn by turn. Your line is the thick one.</p>
-<div class="acts"><button class="go" id="f-new">New campaign</button><button id="f-map">Look at the map</button><button id="f-title">Main menu</button></div>`) || ($('f-new').onclick = () => { $('modal').hidden = true; toTitle(); toSetup(); }, $('f-map').onclick = () => $('modal').hidden = true, $('f-title').onclick = toTitle), win ? 1900 : 1100);
+<div class="acts">${NET ? NET.host ? '<button class="go" id="f-new">Play again</button>' : '<p>The host can start another match.</p>' : '<button class="go" id="f-new">New campaign</button>'}<button id="f-map">Look at the map</button><button id="f-title">Main menu</button></div>`) || ($('f-new') && ($('f-new').onclick = () => { if (NET) return Net.send({t: 'again'}); $('modal').hidden = true; toTitle(); toSetup(); }), $('f-map').onclick = () => $('modal').hidden = true, $('f-title').onclick = toTitle), win ? 1900 : 1100);
 }
 
 // ---------- hud
 function render() {
-  if (!S) return; const f = F(0), c = G.counts(S), goal = G.goalCount(S), L = mode === 'plan' ? left() : 0, plan = mode === 'plan';
-  $('me').innerHTML = `${icon('e-' + f.id)}<div><b>${f.name}</b><span>${mode === 'hq' ? 'Choose a headquarters' : `Turn ${shown}, need ${goal} to win`}</span></div>`;
-  $('standings').hidden = mode === 'hq'; $('standings').innerHTML = S.players.map((_, p) => [c[p], p]).sort((a, b) => b[0] - a[0]).map(([n, p]) => `<div class="st ${n ? '' : 'dead'}" style="--c:${F(p).color}" title="${F(p).name}: ${n} territories">${icon('e-' + F(p).id)}${n}<i><b style="width:${Math.min(100, n / goal * 100)}%"></b></i></div>`).join('');
+  if (!S) return; const f = F(0), c = counts(), goal = G.goalCount(S), L = mode === 'plan' ? left() : 0, plan = mode === 'plan';
+  $('me').innerHTML = `${icon('e-' + f.id)}<div><b>${esc(who(0))}</b><span>${mode === 'hq' ? 'Choose a headquarters' : `Turn ${shown}, need ${goal} to win`}</span></div>`;
+  $('standings').hidden = mode === 'hq' && !NET; $('standings').innerHTML = S.players.map((_, p) => [c[p], p]).sort((a, b) => b[0] - a[0]).map(([n, p]) => `<div class="st ${n || mode === 'hq' ? '' : 'dead'} ${NET && !NET.on[p] ? 'off' : ''}" style="--c:${F(p).color}" title="${esc(who(p))}: ${n} territories${NET && S.players[p].name ? NET.on[p] ? '' : ', offline' : ''}">${icon('e-' + F(p).id)}${NET && S.players[p].name ? `<em>${esc(p ? S.players[p].name : 'You')}</em>` : ''}${n}${NET && S.players[p].name && (n || mode === 'hq') ? `<span class="tick ${NET.ready[p] ? 'on' : ''}" title="${NET.ready[p] ? 'Ready' : 'Still planning'}"></span>` : ''}<i><b style="width:${Math.min(100, n / goal * 100)}%"></b></i></div>`).join('');
   renderOrders(plan); renderIntel(plan);
-  $('hint').textContent = mode === 'hq' ? 'Small theatres are easier to finish. Big ones pay more.' : mode === 'over' ? `${F(S.winner).name} won the war.` : !plan ? '' : op === 'strike' ? 'Pick an enemy territory next to yours.' : op === 'fortify' ? 'Pick one of your territories to fortify.' : op === 'airlift' ? (sel >= 0 && S.owner[sel] === 0 ? 'Now pick where they land.' : 'Pick the territory to fly armies from.') : L > 0 ? `Click your territories to deploy ${L} more.` : dst >= 0 ? 'Set how many go, or click another territory.' : sel >= 0 && S.owner[sel] === 0 ? 'Click a neighbour to attack it or move there.' : ord.moves.length ? 'Give more orders, or execute the turn.' : 'Click one of your territories to give it orders.';
-  const cmd = $('cmd'); cmd.hidden = mode === 'hq' || mode === 'wait';
+  const wait = NET ? S.players.flatMap((q, i) => i && q.name && q.alive && NET.on[i] && !NET.ready[i] ? [q.name] : []) : [], waitFor = wait.length ? `Waiting for ${wait.length > 2 ? `${wait.length} players` : wait.join(' and ')}.` : 'Waiting for the turn to resolve.';
+  $('hint').textContent = mode === 'hq' && S.players[0].hq >= 0 || mode === 'sent' ? waitFor : mode === 'watch' ? 'You are out of the war. Keep watching, or leave from the menu.' : mode === 'hq' ? 'Small theatres are easier to finish. Big ones pay more.' : mode === 'over' ? `${who(S.winner)} won the war.` : !plan ? '' : op === 'strike' ? 'Pick an enemy territory next to yours.' : op === 'fortify' ? 'Pick one of your territories to fortify.' : op === 'airlift' ? (sel >= 0 && S.owner[sel] === 0 ? 'Now pick where they land.' : 'Pick the territory to fly armies from.') : L > 0 ? `Click your territories to deploy ${L} more.` : dst >= 0 ? 'Set how many go, or click another territory.' : sel >= 0 && S.owner[sel] === 0 ? 'Click a neighbour to attack it or move there.' : ord.moves.length ? 'Give more orders, or execute the turn.' : 'Click one of your territories to give it orders.';
+  const cmd = $('cmd'); cmd.hidden = mode === 'wait' || mode === 'hq' && !NET?.end || mode === 'watch' && !NET; const clock = NET?.end ? '<div class="pool t"><b id="clock"></b><span>left</span></div>' : '';
+  if (mode === 'hq') { cmd.innerHTML = clock; tick(); return; }
+  if (mode === 'watch') { cmd.innerHTML = clock + '<button class="go" id="c-menu">Leave match</button>'; $('c-menu').onclick = toTitle; tick(); return; }
+  if (mode === 'sent') { cmd.innerHTML = clock + '<div class="pool"><span>Orders sent</span></div><button class="go" id="c-edit">Change orders</button>'; $('c-edit').onclick = () => { if (!Net.send({t: 'unready', turn: S.turn})) return; Sound.click(); mode = 'plan'; render(); }; tick(); return; }
   if (mode === 'play') { cmd.innerHTML = `<div class="pool"><span>All sides are moving</span></div><button class="go" id="c-skip">Skip ahead</button>`; $('c-skip').onclick = () => { skip = true; V.setSpeed(12); setTimeout(() => V.setSpeed(1), 1500); }; return; }
   if (mode === 'over') { cmd.innerHTML = `<button class="go" id="c-menu">Main menu</button>`; $('c-menu').onclick = toTitle; return; }
   if (!plan) return; const I = intelLeft(), inc = G.income(S, 0);
-  cmd.innerHTML = `<div class="pool" title="Base ${inc.base}, land ${inc.land}, theatres ${inc.zones}, headquarters ${inc.hq}${inc.perk ? `, ${f.perk.toLowerCase()} ${inc.perk}` : ''}"><b>${L}</b><span>to<br>deploy</span></div><div class="pool in" title="Intel: ${I} of ${MAX_INTEL}"><b>${I}</b><span>intel</span><div class="meter">${Array.from({length: MAX_INTEL}, (_, i) => `<i class="${i < I ? 'on' : ''}"></i>`).join('')}</div></div>
+  cmd.innerHTML = clock + `<div class="pool" title="Base ${inc.base}, land ${inc.land}, theatres ${inc.zones}, headquarters ${inc.hq}${inc.perk ? `, ${f.perk.toLowerCase()} ${inc.perk}` : ''}"><b>${L}</b><span>to<br>deploy</span></div><div class="pool in" title="Intel: ${I} of ${MAX_INTEL}"><b>${I}</b><span>intel</span><div class="meter">${Array.from({length: MAX_INTEL}, (_, i) => `<i class="${i < I ? 'on' : ''}"></i>`).join('')}</div></div>
 ${Object.entries(OPS).map(([k, o]) => { const cost = G.opCost(S, 0, k); return `<button class="op ${op === k ? 'on' : ''}" data-op="${k}" title="${o.text} Costs ${cost} intel." aria-label="${o.name}, costs ${cost} intel" ${I < cost && op !== k ? 'disabled' : ''}>${icon('i-' + k)}${o.name}<span class="cost">${'<i></i>'.repeat(cost)}</span></button>`; }).join('')}<button class="go" id="c-go">Execute</button>`;
   cmd.querySelectorAll('[data-op]').forEach(b => b.onclick = () => { Sound.click(); op = op === b.dataset.op ? null : b.dataset.op; setSel(-1); render(); }); $('c-go').onclick = () => { if (left() > 0 && !render.warned) { render.warned = true; Sound.no(); return flashHint(`${left()} armies are not deployed. Press Execute again to send them to your weakest front.`); } render.warned = false; execute(); };
 }
@@ -158,6 +169,49 @@ function renderIntel(plan) {
   const r = $('rng'); if (r) { const draw = () => { $('amt').textContent = `${m.n} of ${r.max}`; r.style.setProperty('--v', (r.max > 1 ? (m.n - 1) / (r.max - 1) * 100 : 100) + '%'); const x = $('fc'); if (o === 0 || m.kind) { x.innerHTML = `<p class="fc"><strong>${m.n} on the way</strong>${m.kind ? 'By air, before any attack lands.' : 'They arrive when orders execute.'}</p>`; return; } if (!vis) { x.innerHTML = '<p class="fc no"><strong>No forecast</strong>You can\'t see this garrison.</p>'; return; } const k = forecast(m); if (k.taken) { x.innerHTML = '<p class="fc"><strong>Moves in behind</strong>An earlier order should already have taken it.</p>'; return; } const need = G.needed(S, 0, m.from, m.to, k.g); x.innerHTML = `<div class="duel"><span>${m.n}</span><i><b style="width:${m.n / (m.n + k.g) * 100}%;background:${F(0).color}"></b><b style="flex:1;background:${col}"></b></i><span>${k.g}</span></div><p class="fc ${k.win ? '' : 'no'}" style="margin-top:10px"><strong>${k.win ? 'Captured' : 'Attack fails'}</strong>${k.win ? `${k.left} ${k.left === 1 ? 'army survives' : 'armies survive'}.` : `Needs ${need}. You would lose ${k.loss} and destroy ${k.kill}.`}</p>`; }; r.oninput = () => { m.n = +r.value; draw(); refreshOrders(); }; r.onchange = () => { trim(); save(); renderOrders(true); }; draw(); }
 }
 const L0 = () => left();
+function tick() { const c = $('clock'); if (!c || !NET?.end) return; const s = Math.max(0, Math.ceil((NET.end - performance.now()) / 1000)); c.textContent = `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; c.classList.toggle('hot', s <= 10); }
+setInterval(tick, 250);
+
+// ---------- online
+const CODE = /^[A-HJ-NP-Z2-9]{5}$/, nick = $('nick'), codeIn = $('code'); nick.value = store.get('-nick', '');
+const say = m => $('join-msg').textContent = m || '';
+function toOnline(msg) { mode = 'online'; show('online'); $('join').hidden = false; $('lobby').hidden = true; $('online-h').textContent = 'Play with friends'; say(msg); }
+function setInfo(m) { Object.assign(NET, {ready: m.ready, on: m.on, host: m.host, end: m.left == null ? 0 : performance.now() + m.left}); }
+function leaveNet() { NET = null; queue = []; clearTimeout(draftT); $('lost').hidden = true; Net.leave(); store.set('-room', null); if (location.hash.startsWith('#join-')) history.replaceState(null, '', location.pathname); }
+function connect(code) {
+  code = code.trim().toUpperCase(); if (!nick.value.trim()) { nick.focus(); return say('Enter a name so your friends know who you are.'); } if (!CODE.test(code)) { codeIn.focus(); return say('Room codes have five letters or numbers.'); }
+  store.set('-nick', nick.value.trim()); store.set('-room', code); say('Connecting'); queue = []; NET = {code, ready: [], on: [], host: false, end: 0};
+  Net.connect(code, nick.value.trim(), {online: ok => { if (NET) $('lost').hidden = ok || !NET.in; }, fatal: m => { const was = S; NET = null; queue = []; $('lost').hidden = true; store.set('-room', null); if (was) toTitle(); toOnline(m); }, message: onMessage});
+}
+function onMessage(m) {
+  if (!NET) return; NET.in = true;
+  if (m.t === 'lobby') return lobby(m);
+  if (m.t === 'error') { Sound.no(); return S ? flashHint(m.msg) : banner(m.msg, '', '#ff6a4d'); }
+  if (m.t === 'status') { if (S && m.turn === (queue.at(-1)?.state ?? S).turn) { setInfo(m); if (mode === 'plan' && m.ready[0]) { mode = 'sent'; setSel(-1); } if (['hq', 'plan', 'sent', 'watch'].includes(mode) && !dragging()) render(); } return; }
+  if (m.t === 'turn') { queue.push(m); setInfo(m); if (mode === 'play') $('c-skip')?.click(); else nextTurn(); return; }
+  if (m.t === 'state') {
+    if (S && mode === 'play' && S.turn === m.state.turn) return setInfo(m); // reconnected while the turn plays out
+    const fresh = !S, before = mode, same = S?.turn === m.state.turn; queue = []; clearInterval(fly); S = m.state; setInfo(m); paint(S.players[0].f); V.cinematic(null); if (fresh || m.phase !== 'over') $('modal').hidden = true; show('hud');
+    if (m.phase === 'over') return finish();
+    if (m.phase === 'hq') { mode = 'hq'; push(); V.view.vis.fill(true); if (before !== 'hq') { V.overview(); banner('Place your headquarters', 'First come, first served', F(0).color, 2200); Sound.turn(); } else { const h = S.players[0].hq; if (h >= 0 && NET.hq !== h) { V.ring(V.anchor[h], 7, F(0).color); Sound.boom(.6); } } NET.hq = S.players[0].hq; return render(); }
+    if (same && before === 'plan') m.ord = ord; hist = []; ord = m.ord; startTurn(same && before !== 'hq'); if (m.ready[0] && mode === 'plan') { mode = 'sent'; render(); } else if (same) save();
+  }
+}
+const dragging = () => document.activeElement?.id === 'rng' && document.activeElement.matches(':active');
+function nextTurn() { if (!NET || mode === 'play' || !queue.length) return; const m = queue.shift(), o0 = S.owner.slice(), a0 = S.army.slice(); S = m.state; if (mode === 'plan') flashHint('Time is up.'); play(m.ev, o0, a0); }
+function lobby(m) {
+  if (S) { V.view.show = false; V.view.sel = -1; V.setOrders([]); S = null; $('modal').hidden = true; const n = NET; NET = null; toTitle(); NET = n; } mode = 'online'; show('online'); $('join').hidden = true; $('lobby').hidden = false; $('online-h').textContent = m.host ? 'Your room' : 'Waiting for the host to start'; $('room-code').textContent = m.code; if (location.hash !== '#join-' + m.code) history.replaceState(null, '', '#join-' + m.code);
+  const mine = m.seats.find(q => q.you); if (mine) paint(mine.f);
+  $('seats').innerHTML = FACTIONS.map((f, i) => { const q = m.seats.find(q => q.f === i), t = q ? [q.you && 'You', q.host && 'Host', !q.on && 'Offline'].filter(Boolean).join(', ') : ''; return `<button class="fac ${q && !q.you ? 'held' : ''} ${q && !q.on ? 'off' : ''}" ${q ? 'disabled' : ''} ${q?.you ? 'aria-checked="true" style="opacity:1;' : 'style="'}--c:${f.color}">${icon('e-' + f.id)}${q ? `<div class="who">${esc(q.name)}<small>${t}</small></div>` : ''}<h3>${f.name.replace(' ', '<br>')}</h3><p><b>${f.perk}</b>${f.text}</p></button>`; }).join('');
+  [...$('seats').children].forEach((b, i) => b.onclick = () => { Sound.deploy(); Net.send({t: 'faction', f: i}); });
+  const set = k => v => Net.send({t: 'opts', opts: {[k]: v}}), o = m.opts, n = m.seats.length, seg = (id, items, k) => { segs($(id), items, () => o[k], set(k)); $(id).querySelectorAll('button').forEach(b => b.disabled = !m.host); };
+  seg('lo-ai', Array.from({length: 7 - n}, (_, i) => [i, i]).filter(([i]) => n + i > 1), 'ai'); seg('lo-diff', Object.entries(DIFF).map(([k, d]) => [k, d.name, d.text]), 'diff'); seg('lo-goal', [[45, '45%'], [60, '60%'], [100, 'Everything']], 'goal'); seg('lo-timer', [[60, '1 min'], [120, '2 min'], [300, '5 min'], [0, 'None']], 'timer'); seg('lo-fog', [[false, 'Off'], [true, 'On']], 'fog');
+  $('btn-launch').hidden = !m.host; $('btn-launch').textContent = n < 2 ? 'Start against AI' : `Start with ${n} players`;
+}
+$('btn-online').onclick = () => { Sound.click(); toOnline(); if (!nick.value) nick.focus(); }; $('online-back').onclick = () => { Sound.click(); const inRoom = NET; toTitle(); if (inRoom) toOnline(); }; $('btn-launch').onclick = () => Net.send({t: 'start'});
+$('f-join').onsubmit = e => { e.preventDefault(); connect(codeIn.value); }; $('f-create').onsubmit = async e => { e.preventDefault(); if (!nick.value.trim()) { nick.focus(); return say('Enter a name so your friends know who you are.'); } $('btn-create').disabled = true; say(''); try { connect(await Net.create()); } catch { say('Could not reach the server. Try again in a moment.'); } $('btn-create').disabled = false; };
+$('btn-copy').onclick = async () => { const link = location.origin + location.pathname + '#join-' + NET.code; try { await navigator.clipboard.writeText(link); $('btn-copy').textContent = 'Copied'; } catch { $('btn-copy').textContent = link; } setTimeout(() => $('btn-copy').textContent = 'Copy invite link', 2500); };
+
 
 // ---------- input
 const cv = $('gl'), pts = new Map(); let drag = null, pinch = 0;
@@ -169,5 +223,8 @@ cv.addEventListener('wheel', e => { e.preventDefault(); if (S) V.zoom(Math.exp(M
 addEventListener('keydown', e => { if (e.key === 'Escape') { if (!$('modal').hidden) return closeModal(); if (mode === 'plan') { if (op || sel >= 0) { op = null; setSel(-1); render(); } else settings(); } else if (mode === 'setup') toTitle(); return; } if (!S || !$('modal').hidden || e.target.matches('input') || e.ctrlKey && e.key !== 'z') return; const c = V.cam, s = c.td * .1, k = e.key.toLowerCase(); if (k === 'arrowleft' || k === 'a') c.tx -= s; else if (k === 'arrowright' || k === 'd') c.tx += s; else if (k === 'arrowup' || k === 'w') c.tz -= s; else if (k === 'arrowdown' || k === 's') c.tz += s; else if (k === 'z') undo(); else if (k === ' ' && !e.target.matches('button')) { e.preventDefault(); (mode === 'play' ? $('c-skip') : $('c-go'))?.click(); } });
 
 title.classList.remove('loading'); toTitle();
-const hot = window.claude?.hot; hot?.snapshot?.(() => S && mode === 'plan' ? {S, ord} : {}); hot?.ready?.(d => { if (d?.S) resume(d); });
+const invited = () => location.hash.match(/^#join-([A-Za-z0-9]{5})$/)?.[1];
+Net.available().then(ok => { if (!ok || mode !== 'title') { $('btn-online').hidden = !ok; return; } $('btn-online').hidden = false; const code = invited(), last = store.get('-room', null); if (code) { codeIn.value = code.toUpperCase(); toOnline(); if (nick.value && last === code.toUpperCase()) connect(code); } });
+addEventListener('hashchange', () => { const c = invited(); if (c && !NET && !S) { codeIn.value = c.toUpperCase(); toOnline(); } });
+const hot = window.claude?.hot; hot?.snapshot?.(() => S && !NET && mode === 'plan' ? {S, ord} : {}); hot?.ready?.(d => { if (d?.S) resume(d); });
 })();

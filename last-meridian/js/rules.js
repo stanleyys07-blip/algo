@@ -18,6 +18,7 @@ const DIFF = {
   veteran: {name: 'Veteran', income: 1, noise: .18, text: 'An even fight.'},
   elite: {name: 'Elite', income: 1.25, noise: .05, text: 'Enemies get 25% more reinforcements.'},
 };
+const NEW_STATS = () => ({won: 0, lost: 0, taken: 0, killed: 0});
 const ATTACK = .62, DEFEND = .66, HQ_INCOME = 3, MAX_INTEL = 9;
 
 function create(MAP) {
@@ -32,11 +33,11 @@ function create(MAP) {
   function rng(s) { s.seed = (s.seed + 0x6D2B79F5) | 0; let t = Math.imul(s.seed ^ s.seed >>> 15, 1 | s.seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
   function hops(from) { const d = Array(N).fill(99), q = [].concat(from); q.forEach(i => d[i] = 0); for (let k = 0; k < q.length; k++) for (const j of nb[q[k]]) if (d[j] === 99) { d[j] = d[q[k]] + 1; q.push(j); } return d; }
 
-  function newGame({faction = 0, rivals = 4, diff = 'veteran', goal = 60, fog = false, seed = Date.now() | 0} = {}) {
-    const s = {v: 1, seed, turn: 1, diff, goal, fog, winner: null, owner: Array(N).fill(-1), army: Array(N).fill(0), players: [], history: [], stats: {won: 0, lost: 0, taken: 0, killed: 0}};
-    const pool = FACTIONS.map((_, i) => i).filter(i => i !== faction);
+  function newGame({faction = 0, rivals = 4, seats = null, diff = 'veteran', goal = 60, fog = false, seed = Date.now() | 0} = {}) {
+    const s = {v: 1, seed, turn: 1, diff, goal, fog, winner: null, owner: Array(N).fill(-1), army: Array(N).fill(0), players: [], history: []};
+    const taken = seats || [faction], pool = FACTIONS.map((_, i) => i).filter(i => !taken.includes(i)); // seats: factions of the human players, for online games
     for (let i = pool.length - 1; i > 0; i--) { const j = rng(s) * (i + 1) | 0; [pool[i], pool[j]] = [pool[j], pool[i]]; }
-    [faction, ...pool.slice(0, rivals)].forEach((f, i) => s.players.push({f, human: i === 0, alive: true, intel: 2, hq: -1}));
+    [...taken, ...pool.slice(0, rivals)].forEach((f, i) => s.players.push({f, human: i < taken.length, alive: true, intel: 2, hq: -1, stats: NEW_STATS()}));
     for (let i = 0; i < N; i++) s.army[i] = 2 + (rng(s) < .35 ? 1 : 0) + (terrain[i].def > 1.2 ? 1 : 0);
     return s;
   }
@@ -44,9 +45,11 @@ function create(MAP) {
     s.players[p].hq = t; s.owner[t] = p; s.army[t] = 6;
     nb[t].filter(j => s.owner[j] < 0).sort((a, b) => (zoneOf[b] === zoneOf[t]) - (zoneOf[a] === zoneOf[t]) || nb[a].length - nb[b].length).slice(0, 2).forEach(j => { s.owner[j] = p; s.army[j] = 3; });
   }
-  function placeHQs(s, humanHQ) {
-    settle(s, 0, humanHQ);
-    for (let p = 1; p < s.players.length; p++) {
+  const canSettle = (s, p, t) => Number.isInteger(t) && t >= 0 && t < N && s.players[p].hq < 0 && s.owner[t] < 0;
+  function placeHQs(s, humanHQ) { settle(s, 0, humanHQ); fillHQs(s); }
+  function fillHQs(s) {
+    for (let p = 0; p < s.players.length; p++) {
+      if (s.players[p].hq >= 0) continue;
       const d = hops(s.owner.map((o, i) => o >= 0 ? i : -1).filter(i => i >= 0));
       const c = T.map((_, i) => i).filter(i => s.owner[i] < 0 && nb[i].filter(j => s.owner[j] < 0).length >= 2)
         .map(i => [Math.min(d[i], 4) * 2 - zones[zoneOf[i]].t.length * .35 + rng(s) * 2.5, i]).sort((a, b) => b[0] - a[0]);
@@ -104,8 +107,8 @@ function create(MAP) {
       const d = s.owner[m.to], g = s.army[m.to], c = clash(s, p, m.from, m.to, n, g, fort.has(m.to));
       if (c.win) { s.owner[m.to] = p; s.army[m.to] = c.left; ready[m.to] = 0; fort.delete(m.to); took[p]++; }
       else { s.army[m.to] = c.left; s.army[m.from] += n - c.loss; ready[m.to] = Math.min(ready[m.to], c.left); }
-      if (s.players[p].human) { s.stats.killed += c.kill; s.stats.lost += c.loss; if (c.win) { s.stats.taken++; s.stats.won++; } }
-      if (d >= 0 && s.players[d].human) { s.stats.killed += c.loss; s.stats.lost += c.kill; }
+      { const k = s.players[p].stats; k.killed += c.kill; k.lost += c.loss; if (c.win) { k.taken++; k.won++; } }
+      if (d >= 0) { s.players[d].stats.killed += c.loss; s.players[d].stats.lost += c.kill; }
       const hq = c.win && s.players.findIndex(q => q.hq === m.to);
       push({type: 'battle', p, d, from: m.from, to: m.to, n, garrison: g, ...c, hqFell: c.win && hq >= 0 && hq !== p ? hq : -1}, m.from, m.to);
       if (d >= 0 && c.win && !s.owner.includes(d)) { s.players[d].alive = false; push({type: 'out', p: d, by: p}); }
@@ -113,7 +116,7 @@ function create(MAP) {
     for (let p = 0; p < P; p++) { if (!s.players[p].alive) continue; zones.forEach((_, z) => { if (holds(s, p, z) && !before[p][z]) push({type: 'zone', p, z}); }); s.players[p].intel = Math.min(MAX_INTEL, s.players[p].intel + 1 + (took[p] ? 1 : 0)); }
     const c = counts(s), alive = s.players.map((q, p) => p).filter(p => s.players[p].alive), top = alive.reduce((a, b) => c[b] > c[a] ? b : a, alive[0]);
     if (alive.length === 1 || c[top] >= goalCount(s)) s.winner = top;
-    else if (!s.players[0].alive) s.winner = top;
+    else if (s.players.some(q => q.human) && !s.players.some(q => q.human && q.alive)) s.winner = top;
     s.turn++; s.history.push(c);
     if (s.winner != null) push({type: 'win', p: s.winner});
     return ev;
@@ -161,8 +164,28 @@ function create(MAP) {
     for (const i of own) if (!front.includes(i)) { const free = army[i] - 1 - spent[i], j = nb[i].filter(j => me(j) && d[j] < d[i])[0]; if (free > 0 && j != null) out.moves.push({from: i, to: j, n: free}); }
     return out;
   }
+  /* Reinforcements nobody placed go to the most threatened territory. */
+  function autoDeploy(s, p, o) {
+    const left = income(s, p).total - Object.values(o.deploy).reduce((a, b) => a + b, 0), own = s.owner.map((q, i) => q === p ? i : -1).filter(i => i >= 0); if (left <= 0 || !own.length) return o;
+    const t = own.map(i => [nb[i].filter(j => s.owner[j] >= 0 && s.owner[j] !== p).reduce((n, j) => n + s.army[j], 0), i]).sort((a, b) => b[0] - a[0])[0][1]; o.deploy[t] = (o.deploy[t] || 0) + left; return o;
+  }
+  /* Rebuilds orders from untrusted input, keeping only what this player could really have ordered. */
+  function sanitize(s, p, raw) {
+    const out = {deploy: {}, moves: [], ops: []}, ok = t => Number.isInteger(t) && t >= 0 && t < N, mine = t => ok(t) && s.owner[t] === p, num = n => Number.isInteger(n) && n > 0 && n < 1e6; if (!raw || typeof raw !== 'object') return out;
+    let left = income(s, p).total, intel = s.players[p].intel;
+    if (raw.deploy && typeof raw.deploy === 'object') for (let t = 0; t < N; t++) if (Object.hasOwn(raw.deploy, t) && mine(t) && num(raw.deploy[t])) { const n = Math.min(left, raw.deploy[t]); if (n) { out.deploy[t] = n; left -= n; } }
+    const free = s.army.map((a, t) => a + (out.deploy[t] || 0) - 1), seen = new Set();
+    for (const o of Array.isArray(raw.ops) ? raw.ops.slice(0, 9) : []) {
+      if (!o || !Object.hasOwn(OPS, o.kind) || !ok(o.to) || intel < opCost(s, p, o.kind)) continue; let c = {kind: o.kind, to: o.to};
+      if (o.kind === 'airlift') { if (!mine(o.to) || !mine(o.from) || o.from === o.to || !num(o.n)) continue; c.from = o.from; c.n = Math.min(o.n, free[o.from]); if (c.n < 1) continue; free[o.from] -= c.n; }
+      else { if (seen.has(o.kind + o.to) || (o.kind === 'fortify') !== mine(o.to) || (o.kind === 'strike' && !nb[o.to].some(mine))) continue; seen.add(o.kind + o.to); }
+      intel -= opCost(s, p, o.kind); out.ops.push(c);
+    }
+    for (const m of Array.isArray(raw.moves) ? raw.moves.slice(0, 400) : []) { if (!m || !mine(m.from) || !ok(m.to) || !nb[m.from].includes(m.to) || !num(m.n) || seen.has(m.from + '>' + m.to)) continue; const n = Math.min(m.n, free[m.from]); if (n < 1) continue; free[m.from] -= n; seen.add(m.from + '>' + m.to); out.moves.push({from: m.from, to: m.to, n}); }
+    return out;
+  }
   function visible(s, p) { if (!s.fog || s.winner != null) return Array(N).fill(true); const v = s.owner.map(o => o === p); s.owner.forEach((o, i) => { if (o === p) nb[i].forEach(j => v[j] = true); }); return v; }
-  return {T, N, idx, nb, zones, zoneOf, isSea, terrain, newGame, placeHQs, counts, holds, income, opCost, defence, clash, needed, resolve, goalCount, think, visible, hops};
+  return {T, N, idx, nb, zones, zoneOf, isSea, terrain, newGame, placeHQs, fillHQs, canSettle, settle, autoDeploy, sanitize, counts, holds, income, opCost, defence, clash, needed, resolve, goalCount, think, visible, hops};
 }
 root.LM = {FACTIONS, OPS, DIFF, MAX_INTEL, create};
 })(typeof window === 'undefined' ? globalThis : window);

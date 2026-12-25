@@ -34,6 +34,7 @@
   <nav>
     <button id="btn-continue" class="big" hidden></button>
     <button id="btn-new" class="big">New campaign</button>
+    <button id="btn-online" class="big" hidden>Play with friends</button>
     <button id="btn-how">How to play</button>
     <button id="btn-set">Settings</button>
   </nav>
@@ -52,6 +53,30 @@
   </footer>
 </section>
 
+<section id="online" class="screen" hidden>
+  <header><button id="online-back">Back</button><h2 id="online-h">Play with friends</h2></header>
+  <div id="join">
+    <label for="nick">Your name<input id="nick" maxlength="16" autocomplete="nickname" spellcheck="false"></label>
+    <div class="ways">
+      <form id="f-create"><h3>Start a room</h3><p>You get a code to share. Up to six players, with AI filling any seats you want.</p><button class="go" id="btn-create">Create room</button></form>
+      <form id="f-join"><h3>Join a room</h3><label for="code">Room code<input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><button class="go" id="btn-join">Join room</button></form>
+    </div>
+    <p id="join-msg" role="alert"></p>
+  </div>
+  <div id="lobby" hidden>
+    <div class="invite"><div><span>Room code</span><b id="room-code"></b></div><button id="btn-copy">Copy invite link</button></div>
+    <div id="seats" role="group" aria-label="Factions"></div>
+    <footer>
+      <div class="opt" id="lo-ai"><span>AI rivals</span></div>
+      <div class="opt" id="lo-diff"><span>AI difficulty</span></div>
+      <div class="opt" id="lo-goal"><span>Win by holding</span></div>
+      <div class="opt" id="lo-timer"><span>Turn timer</span></div>
+      <div class="opt" id="lo-fog"><span>Fog of war</span></div>
+      <button id="btn-launch" class="go">Start match</button>
+    </footer>
+  </div>
+</section>
+
 <section id="hud" hidden>
   <div id="me"></div>
   <div id="standings" aria-label="Standings"></div>
@@ -68,6 +93,7 @@
   </div>
 </section>
 
+<div id="lost" role="alert" hidden>Connection lost. Reconnecting</div>
 <div id="banner" role="status"></div>
 <div id="modal" hidden><div id="sheet" role="dialog" aria-modal="true"></div></div>
 
@@ -77,6 +103,7 @@
 <script src="js/rules.js" defer></script>
 <script src="js/audio.js" defer></script>
 <script src="js/scene.js" defer></script>
+<script src="js/net.js" defer></script>
 <script src="js/game.js" defer></script>
 </body>
 </html>
