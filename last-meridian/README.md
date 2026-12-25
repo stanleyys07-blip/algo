@@ -30,6 +30,8 @@ npx wrangler login
 npm run deploy
 ```
 
+Or deploy from GitHub with nothing installed: in the Cloudflare dashboard, create an application from this repository named `last-meridian`, with root directory `last-meridian`, no build command, and deploy command `npx wrangler deploy`. Under Settings > Build > Branch control, choose the branch that contains this folder. Every push to it then goes live.
+
 How it behaves:
 
 - The server owns the match. Browsers send orders, the server checks and resolves them, and each player is sent only what they can see.
